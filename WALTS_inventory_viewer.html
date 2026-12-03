@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
 
-<title>WALTS 在庫管理ツール v6.40</title>
+<title>WALTS 在庫管理ツール v6.41</title>
 <style>
   :root {
     --bg: #eceef1;
@@ -3299,7 +3299,7 @@ table.history-table .h-stock { font-size: 16px; }
 <div class="app">
 
   <header class="top">
-    <h1>WALTS 在庫管理ツール <span class="sub" id="app-ver">v6.40</span></h1>
+    <h1>WALTS 在庫管理ツール <span class="sub" id="app-ver">v6.41</span></h1>
     <div class="index-info-wrap" id="changes-box">
       <div class="changes-box" id="changes-display">
         <div class="lbl">📂 SharePoint との同期</div>
@@ -3704,6 +3704,7 @@ function setOrder(key, data) {
 //    → 内部ビルドを刻むだけで公開版は自動で追従し、手動更新漏れによるズレが起きない。
 // ============================================================
 const CHANGELOG = [
+  { v: 'v6.41', date: '2026-12-03', text: '在庫表の「新フォーマット」に対応。ウエハ在庫表で状態を“セルの塗り色”でなく「状態」列のテキスト（予約／使用済／不良／その他）で管理する新様式を読めるようにした。各ウエハ行に「状態」列があるシートはその文字で在庫/予約/使用済を判定し（空欄＝在庫）、「不良」「その他」は現有在庫・予約・使用済のどれにも数えない（在庫から除外）。「状態」列が無い従来の色管理シートはこれまでどおり塗り色で判定するため既存製品への影響はなし（全89製品で改修前後の集計一致を確認）。新フォーマットでも入荷予定は入荷日の未来日/「*」で従来どおり判定。読み取り対象シートはシート名に依存せず「状態」列の有無で自動判定（運用上はデータシートをロット番号名にし、雛形シートは「元フォーマット」等のまま＝読み取り対象外）。数え方の経路が増えたためキャッシュ版数も更新（次回取得で全件再解析）＋core.js(ヘッドレス集計)も再生成' },
   { v: 'v6.40', date: '2026-12-02', text: 'HBMシリーズの在庫表示の並び順を変更。世代（無印HBM→HBM3→HBM3CT）ごとに「-T → -M → IP版（IPHBM系）」の順で揃えた。具体的には HBM-T→HBM-M→IPHBM、HBM3-T→HBM3-M→IPHBM3、HBM3CT-T→HBM3CT-M→IPHBM3CT の並び（従来はアルファベット順）。表示順のみ（在庫の数え方・キャッシュへの影響なし）' },
   { v: 'v6.39', date: '2026-11-27', text: '基板(KIT)で「未入荷（入荷予定）ロットの行より“下”に書かれた出庫」を、そのロットへの予約（入予定予約）として数えるよう変更。従来は実日付やD番号が入っていると確定出庫＝現有在庫を減らす扱いになり、未着の在庫を引いた残（壊れた在庫数量列の値）を現在庫と誤認していた。今後は未入荷行の後に現れる出庫は（D番号・M番号どちらでも）入荷予定への引当とみなし、次に現物が確定入荷するまでは現有在庫を減らさない。例：FC150LC(S)-0303JY は「2027年1月末入荷予定(500)」の下の D9487(89)/M13707(89)=178 を入予定予約とし、現有在庫63（うち予約60＝M13364 40＋問い合わせ20、使える分3）／入荷予定500（うち予約178）と算出。数え方が変わるためキャッシュ版数も更新（次回取得で全件再解析）＋基板スキャナ(from_chat)も同修正' },
   { v: 'v6.38', date: '2026-11-26', text: '「📈 在庫推移」タブを開くと、これまで自動表示されていた「過去の推移（復元）」に加えて「日次スナップショット（前向き履歴）」も自動で読み込むようにし、上部の切替バー（📉 過去の推移 ／ 📈 日次スナップショット）でワンクリックで行き来できるようにした。スナップショットは毎日3回（9/13/17時）記録している実在庫の時系列で、SharePoint（Claude_code_tools/在庫推移/在庫履歴.jsonl）から在庫Excelと同じログインで取得（従来は手元ファイルのドラッグ&ドロップが必要だった）。片方しか取得できない場合はそちらのみ表示、両方失敗時は従来どおり📁手動読込へフォールバック。公開側はスナップショット取得バッチが全月の履歴を1本に結合して配布フォルダへ出力。表示のみ（在庫の数え方・キャッシュへの影響なし）' },
@@ -7083,6 +7084,20 @@ function applyCustomerStatus(status, ws, r, cols, useReverseLogic) {
   return status;
 }
 
+// v6.41: 新フォーマット対応。「状態」列(予約/使用済/不良/その他)があればテキストで状態を判定する。
+//   旧フォーマット(状態列なし)は null を返し、呼び出し側は従来どおり塗り色で判定する(回帰なし)。
+//   不良・その他 は在庫/予約/使用済どれにも数えない「除外」を返す(呼び出し側で continue)。
+//   ※ここを直したら core.js も再生成すること (python build_core.py)
+function explicitStatus(ws, r, cols) {
+  if (!cols['状態']) return null;                       // 状態列なし=旧フォーマット→色判定へ
+  const s = cleanText(ws.getCell(r, cols['状態']).value).trim();
+  if (!s) return '在庫';                                // 空欄=在庫
+  if (s.includes('予約')) return '予約';
+  if (s.includes('使用')) return '使用済';              // 使用済
+  if (s.includes('不良') || s.includes('その他')) return '除外';  // 在庫から除外
+  return '在庫';                                        // 想定外の記載は在庫扱い
+}
+
 function fillDesc(fill) {
   if (!fill || fill.type !== 'pattern') return '塗装なし';
   const parts = [];
@@ -7111,9 +7126,9 @@ function fillDesc(fill) {
 }
 
 /* ============================================================ ヘッダー検出 ============================================================ */
-const HEADER_KEYWORDS = { slot: ['slot', 'Slot', 'W#', 'WF#'], '入荷日': ['入荷日', '完成日'], 'Lot': ['Lot#', 'Lot'], '顧客': ['顧客'], '保管': ['保管場所', '保管'], '備考': ['備考'] };
+const HEADER_KEYWORDS = { slot: ['slot', 'Slot', 'W#', 'WF#'], '入荷日': ['入荷日', '完成日'], 'Lot': ['Lot#', 'Lot'], '顧客': ['顧客'], '保管': ['保管場所', '保管'], '備考': ['備考'], '状態': ['状態'], '予約日': ['予約日'] };
 function detectColumns(ws, maxRows = 6) {
-  const result = { slot:null, '入荷日':null, 'Lot':null, '顧客':null, '保管':null, '備考':null };
+  const result = { slot:null, '入荷日':null, 'Lot':null, '顧客':null, '保管':null, '備考':null, '状態':null, '予約日':null };
   for (let r = 1; r <= Math.min(maxRows, ws.rowCount); r++) {
     for (let c = 1; c <= Math.min(ws.columnCount, 25); c++) {
       const v = ws.getCell(r, c).value;
@@ -7982,6 +7997,9 @@ async function analyzeWorkbook(arrayBuffer, filename, fileMeta, locationOrigin) 
           if (!useReverseLogic && status === '在庫' && cols['備考'] && isConsumedNote(ws.getCell(r, cols['備考']).value)) status = '使用済';
           status = applyCustomerStatus(status, ws, r, cols, useReverseLogic);  // v5.85: 白でも顧客列のD番号→使用済/M番号→予約
           if (sheetIsDev && !useReverseLogic) status = '使用済';
+          // v6.41: 新フォーマット「状態」列があればテキスト状態で上書き(旧は色判定のまま)。不良/その他=除外。
+          if (!useReverseLogic) { const es = explicitStatus(ws, r, cols); if (es) status = es; }
+          if (status === '除外') continue;  // 不良・その他は在庫/予約/使用済どれにも数えない
           // 品種キーと工程状態(加工中→入荷予定)を判定
           let typeKey, stagePending = false;
           if (splitKind === 'mask') {
@@ -8074,6 +8092,9 @@ async function analyzeWorkbook(arrayBuffer, filename, fileMeta, locationOrigin) 
         status = applyCustomerStatus(status, ws, r, cols, useReverseLogic);  // v5.85: 白でも顧客列のD番号→使用済/M番号→予約
         // v5.24: 開発品シートは在庫・予約も含め全て使用済扱い
         if (sheetIsDev && !useReverseLogic) status = '使用済';
+        // v6.41: 新フォーマット「状態」列があればテキスト状態で上書き(旧は色判定のまま)。不良/その他=除外。
+        if (!useReverseLogic) { const es = explicitStatus(ws, r, cols); if (es) status = es; }
+        if (status === '除外') continue;  // 不良・その他は在庫/予約/使用済どれにも数えない
         if (useReverseLogic) { if (status === '未予約') countA++; else countB++; }
         else { if (status === '在庫') countA++; else if (status === '予約') countB++; else countC++; }
         // v5.70/v5.73: 熱酸化膜: スロットのマスク(用途)を在庫/予約別に集計
@@ -8605,7 +8626,7 @@ const CACHE_STORE = 'inventory_cache';
 const CACHE_VERSION = 1;
 // 集計ロジックを大きく変えたら CACHE_SCHEMA_VERSION を上げる
 // (キャッシュ全クリアになる)
-const CACHE_SCHEMA_VERSION = 'v6.39-kit-incoming-reserve-2026-11-27';
+const CACHE_SCHEMA_VERSION = 'v6.41-status-column-2026-12-03';
 
 
 
