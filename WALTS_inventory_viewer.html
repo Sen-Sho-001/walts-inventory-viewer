@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
 
-<title>WALTS 在庫管理ツール v6.37</title>
+<title>WALTS 在庫管理ツール v6.40</title>
 <style>
   :root {
     --bg: #eceef1;
@@ -1631,6 +1631,15 @@ h1 .sub { font-size: 14px; font-weight: 400; color: var(--ink-dim); margin-left:
 .tb-modetoggle .tb-mode:first-child { border-radius: 6px 0 0 6px; }
 .tb-modetoggle .tb-mode:last-child { border-radius: 0 6px 6px 0; border-left: none; }
 .tb-modetoggle .tb-mode.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+/* v6.38: 推移タブの「過去推移/日次スナップショット」表示切替バー */
+.trend-modebar { margin: 2px 0 12px; display: flex; align-items: center; gap: 0; flex-wrap: wrap; }
+.trend-modebar .tm-label { font-size: 13px; color: var(--ink-dim); margin-right: 8px; }
+.trend-modebar .trend-mode { font-size: 13px; padding: 6px 16px; border: 1px solid var(--line); cursor: pointer; color: var(--ink-dim); background: #fff; font-weight: 600; }
+.trend-modebar .trend-mode[data-mode="trackb"] { border-radius: 6px 0 0 6px; }
+.trend-modebar .trend-mode[data-mode="snap"] { border-radius: 0 6px 6px 0; border-left: none; }
+.trend-modebar .trend-mode.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.trend-modebar .trend-mode.disabled { opacity: .4; cursor: not-allowed; }
+.trend-modebar .tm-hint { font-size: 12px; color: var(--ink-dim); margin-left: 12px; }
 .tb-lotlegend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 8px 2px; font-size: 11px; }
 .tb-lotlegend span { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-dim); }
 .tb-lotlegend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
@@ -3142,6 +3151,30 @@ table.history-table .h-stock { font-size: 16px; }
       return false;
     }
     allRecords.forEach(r => { r.is_pending = isPendingRec(r); });  // v5.30: history各行に未確定フラグ(消費分析での除外用)
+
+    // v6.39: 未入荷(入荷予定)の入庫行より“後”に現れる出庫は、その未着ロットに対する
+    //   予約(入荷予定への引当)とみなす。実日付やD番号が入っていても現物は未着なので
+    //   確定出庫(現有在庫を減らす)にはしない=入予定予約。次に確定入荷(現物到着)が来たら解除。
+    //   例: 「2027年1月末入荷予定」(E=500)の下の D9487(89)/M13707(89) は入予定予約178。
+    {
+      const bySheet = {};
+      allRecords.forEach(r => { (bySheet[r.sheet] = bySheet[r.sheet] || []).push(r); });
+      Object.values(bySheet).forEach(recs => {
+        recs.sort((a, b) => a.row - b.row);
+        let afterPendingIncoming = false;
+        for (const r of recs) {
+          const inQ  = (r.in_qty || 0);
+          const outQ = (r.out_sale || 0) + (r.out_proc || 0) + (r.out_sample || 0);
+          if (r.is_pending && inQ > 0) { afterPendingIncoming = true; continue; }  // 未入荷ロット行
+          if (!r.is_pending && inQ > 0) { afterPendingIncoming = false; continue; } // 確定入荷=以降は確定に戻す
+          if (afterPendingIncoming && outQ > 0 && !r.is_pending) {
+            r.is_pending = true;          // 未着ロットへの引当=予約(後段で現有/入荷予定へ配分)
+            r.pending_on_incoming = true; // 由来を記録(表示/デバッグ用)
+          }
+        }
+      });
+    }
+
     const pendingRecs   = allRecords.filter(r => r.is_pending);
     const confirmedRecs = allRecords.filter(r => !r.is_pending);
 
@@ -3266,7 +3299,7 @@ table.history-table .h-stock { font-size: 16px; }
 <div class="app">
 
   <header class="top">
-    <h1>WALTS 在庫管理ツール <span class="sub" id="app-ver">v6.37</span></h1>
+    <h1>WALTS 在庫管理ツール <span class="sub" id="app-ver">v6.40</span></h1>
     <div class="index-info-wrap" id="changes-box">
       <div class="changes-box" id="changes-display">
         <div class="lbl">📂 SharePoint との同期</div>
@@ -3337,6 +3370,13 @@ table.history-table .h-stock { font-size: 16px; }
   <!-- v5.81: 在庫「推移」タブ -->
   <div class="tab-content" id="tab-trend">
     <input type="file" id="trend-file" accept=".jsonl,.json,.txt" hidden>
+    <!-- v6.38: 過去推移(Track B) / 日次スナップショット(前向きJSONL) の表示切替。両方SharePointから自動取得 -->
+    <div id="trend-modebar" class="trend-modebar" hidden>
+      <span class="tm-label">表示:</span>
+      <span class="trend-mode" data-mode="trackb" onclick="trendSetMode('trackb')">📉 過去の推移（復元）</span>
+      <span class="trend-mode" data-mode="snap" onclick="trendSetMode('snap')">📈 日次スナップショット</span>
+      <span class="tm-hint" id="trend-mode-hint"></span>
+    </div>
     <div id="trend-empty" class="trend-empty">
       <div class="te-icon">📈</div>
       <div class="te-title">在庫の推移・変動を表示します</div>
@@ -3664,6 +3704,9 @@ function setOrder(key, data) {
 //    → 内部ビルドを刻むだけで公開版は自動で追従し、手動更新漏れによるズレが起きない。
 // ============================================================
 const CHANGELOG = [
+  { v: 'v6.40', date: '2026-12-02', text: 'HBMシリーズの在庫表示の並び順を変更。世代（無印HBM→HBM3→HBM3CT）ごとに「-T → -M → IP版（IPHBM系）」の順で揃えた。具体的には HBM-T→HBM-M→IPHBM、HBM3-T→HBM3-M→IPHBM3、HBM3CT-T→HBM3CT-M→IPHBM3CT の並び（従来はアルファベット順）。表示順のみ（在庫の数え方・キャッシュへの影響なし）' },
+  { v: 'v6.39', date: '2026-11-27', text: '基板(KIT)で「未入荷（入荷予定）ロットの行より“下”に書かれた出庫」を、そのロットへの予約（入予定予約）として数えるよう変更。従来は実日付やD番号が入っていると確定出庫＝現有在庫を減らす扱いになり、未着の在庫を引いた残（壊れた在庫数量列の値）を現在庫と誤認していた。今後は未入荷行の後に現れる出庫は（D番号・M番号どちらでも）入荷予定への引当とみなし、次に現物が確定入荷するまでは現有在庫を減らさない。例：FC150LC(S)-0303JY は「2027年1月末入荷予定(500)」の下の D9487(89)/M13707(89)=178 を入予定予約とし、現有在庫63（うち予約60＝M13364 40＋問い合わせ20、使える分3）／入荷予定500（うち予約178）と算出。数え方が変わるためキャッシュ版数も更新（次回取得で全件再解析）＋基板スキャナ(from_chat)も同修正' },
+  { v: 'v6.38', date: '2026-11-26', text: '「📈 在庫推移」タブを開くと、これまで自動表示されていた「過去の推移（復元）」に加えて「日次スナップショット（前向き履歴）」も自動で読み込むようにし、上部の切替バー（📉 過去の推移 ／ 📈 日次スナップショット）でワンクリックで行き来できるようにした。スナップショットは毎日3回（9/13/17時）記録している実在庫の時系列で、SharePoint（Claude_code_tools/在庫推移/在庫履歴.jsonl）から在庫Excelと同じログインで取得（従来は手元ファイルのドラッグ&ドロップが必要だった）。片方しか取得できない場合はそちらのみ表示、両方失敗時は従来どおり📁手動読込へフォールバック。公開側はスナップショット取得バッチが全月の履歴を1本に結合して配布フォルダへ出力。表示のみ（在庫の数え方・キャッシュへの影響なし）' },
   { v: 'v6.37', date: '2026-11-24', text: '見積フォローの「見積までの期限（残日数）」の基準を、db24の発行日から「見積書ファイル名の日付」に変更。db24の発行日は採番日になる場合があり実際の見積日とズレるため。ファイル名(path_rel)先頭のYYYYMMDDを採用し、無い行のみ従来どおりdb24発行日で計算（その行は期限欄に「※発行日」表示）。有効期間プルダウン・列見出し・表下の注記を「ファイル名日付基準」に変更して基準を明示。CSVにも「期限基準」列を追加。表示のみ（在庫の数え方に影響なし）' },
   { v: 'v6.36', date: '2026-11-24', text: '見積フォローに「ファイル名(日付)」列を発行日の隣に追加。見積書ファイル名(path_rel)の先頭YYYYMMDDを日付として表示し、db24発行日と相違する行は赤で強調（採番日ズレの気づき用）。表示のみ' },
   { v: 'v6.35', date: '2026-11-20', text: 'FC150LC-0102JY を「ベースウエハ ／ Bump付き（高さ別）」に分割表示。判定＝備考欄にC番号あり（最優先）＋Cu/SnAg列に値あり→Bump付き、高さ＝Cu/SnAgの組合せ（例 Cu30/SnAg15）でグループ化（縦結合セルはマスター値を継承）。過去出荷（使用済）は高さ別カードを作らずベースに集約し空カードの乱立を防止。備考 or 保管場所に「加工中」記載のBumpウエハは入荷予定（加工中）扱い（例 C10284「再加工中」）。分割バリアントのΦ表示はファイル名のφ○○inchから補完（FC150LCはΦ12）。数え方変更につきキャッシュ更新＋core.js再生成' },
@@ -4371,6 +4414,10 @@ function groupedInventory() {
         baseRank(a) - baseRank(b) ||
         thickVal(a) - thickVal(b) ||
         a.product.localeCompare(b.product, 'ja'));
+    } else if (gid === 'HBM') {
+      // v6.40: HBM系は「世代(無印→3→3CT) × 役割(T→M→IP版)」順。
+      //   例: HBM-T→HBM-M→IPHBM / HBM3-T→HBM3-M→IPHBM3 / HBM3CT-T→HBM3CT-M→IPHBM3CT
+      arr.sort((a, b) => hbmSortKey(a) - hbmSortKey(b) || a.product.localeCompare(b.product, 'ja'));
     } else {
       arr.sort((a, b) => {
         const c = a.product.localeCompare(b.product, 'ja');
@@ -4380,6 +4427,22 @@ function groupedInventory() {
     }
   });
   return buckets;
+}
+
+// v6.40: HBM系の並び順キー = 世代*10 + 役割。
+//   世代: 無印HBM=0 / HBM3=1 / HBM3CT=2    役割: -T=0 / -M=1 / IP版(IPHBM*)=2
+//   例) HBM-T=0, HBM-M=1, IPHBM=2, HBM3-T=10, HBM3-M=11, IPHBM3=12, HBM3CT-T=20, HBM3CT-M=21, IPHBM3CT=22
+function hbmSortKey(p) {
+  const s = String(p.product_raw || p.product || '');
+  let gen;
+  if (/^(HBM3CT|IPHBM3CT)/i.test(s)) gen = 2;        // 3CT は 3 より先に判定(接頭辞が被るため)
+  else if (/^(HBM3|IPHBM3)/i.test(s)) gen = 1;
+  else gen = 0;                                        // 無印 HBM / IPHBM
+  let role;
+  if (/^IP/i.test(s)) role = 2;                        // IP版(IPHBM*)。-T/-M 判定より先
+  else if (/-M\b/i.test(s) || /-M/i.test(s)) role = 1; // -M
+  else role = 0;                                        // -T (既定)
+  return gen * 10 + role;
 }
 
 // v5.1: ミラー/TTV系の並び順キー
@@ -5689,39 +5752,102 @@ document.querySelectorAll('.tab').forEach(tab => {
 //   Claude_code_tools/在庫推移/在庫推移データ.json を更新し、ここが在庫Excelと同じMSAL認証で取得する。
 //   顧客名を含むためSharePointログインの内側に留まる(GitHubのHTMLには焼き込まない)。
 const TREND_SP_PATH = 'Claude_code_tools/在庫推移/在庫推移データ.json';
+const TREND_HISTORY_SP_PATH = 'Claude_code_tools/在庫推移/在庫履歴.jsonl';   // v6.38: 前向きスナップショット(全月結合JSONL)
 let trendAutoTried = false;
 // 失敗時に確実に手動フォールバック表示へ戻せるよう、元の空状態HTMLを一度だけ保持。
 const TREND_EMPTY_HTML = (document.getElementById('trend-empty') || {}).innerHTML || '';
-async function trendFetchFromSharePoint() {
+
+// v6.38: 推移タブの表示モード。'trackb'=過去推移(復元) / 'snap'=日次スナップショット。
+//   両方SharePointから自動取得し、切替バーで行き来する。
+let trendMode = 'trackb';
+function trendApplyMode() {
+  // 選んだモードのデータが無ければ、もう片方があればそちらへ寄せる
+  if (trendMode === 'snap' && !trendState.loaded && trendB.loaded) trendMode = 'trackb';
+  if (trendMode === 'trackb' && !trendB.loaded && trendState.loaded) trendMode = 'snap';
+  const showSnap = (trendMode === 'snap') && trendState.loaded;
+  const showTb   = (trendMode === 'trackb') && trendB.loaded;
+  const anyLoaded = trendState.loaded || trendB.loaded;
+  const empty = document.getElementById('trend-empty');
+  if (empty && anyLoaded) empty.hidden = true;
+  document.getElementById('trend-main').hidden = !showSnap;
+  document.getElementById('trend-trackb').hidden = !showTb;
+  // 切替バー
+  const bar = document.getElementById('trend-modebar');
+  if (bar) {
+    bar.hidden = !anyLoaded;
+    bar.querySelectorAll('.trend-mode').forEach(b => {
+      const loaded = b.dataset.mode === 'snap' ? trendState.loaded : trendB.loaded;
+      b.classList.toggle('active', b.dataset.mode === trendMode);
+      b.classList.toggle('disabled', !loaded);
+    });
+    const hint = document.getElementById('trend-mode-hint');
+    if (hint) hint.textContent = trendMode === 'snap'
+      ? '毎日3回(9/13/17時)の実在庫スナップ。いつ何が動いたかの記録。'
+      : '過去の消費実績から復元したバーンダウン・枯渇予測。';
+  }
+  // 件数表示
+  const cnt = document.getElementById('trend-count');
+  if (cnt) {
+    if (showSnap) cnt.textContent = `${trendState.runs.length}時点`;
+    else if (showTb) cnt.textContent = `${(trendB.data && trendB.data.products ? trendB.data.products.length : 0)}製品`;
+  }
+  if (showSnap) trendRender();
+}
+function trendSetMode(m) {
+  const loaded = m === 'snap' ? trendState.loaded : trendB.loaded;
+  if (!loaded) return;        // 未取得モードへは切替えない(ボタンはdisabled表示)
+  trendMode = m; trendApplyMode();
+}
+window.trendSetMode = trendSetMode;
+
+// 既定ドライブ(在庫Excelと同じサイト/ドライブ)のIDを解決
+async function trendResolveDrive() {
   const token = await getAccessToken();
   const r1 = await fetch(`https://graph.microsoft.com/v1.0/sites/${SP_CONFIG.hostname}:${SP_CONFIG.sitePath}`, { headers: { Authorization: 'Bearer ' + token } });
   if (!r1.ok) throw new Error('サイト情報 HTTP ' + r1.status);
   const site = await r1.json();
   const r2 = await fetch(`https://graph.microsoft.com/v1.0/sites/${site.id}/drive`, { headers: { Authorization: 'Bearer ' + token } });
   if (!r2.ok) throw new Error('ドライブ情報 HTTP ' + r2.status);
-  const drive = await r2.json();
-  const url = `https://graph.microsoft.com/v1.0/drives/${drive.id}/root:/${encodeURIComponent(TREND_SP_PATH)}:/content`;
-  const r3 = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
-  if (!r3.ok) throw new Error('推移データ取得 HTTP ' + r3.status + (r3.status === 404 ? '(ファイル未配置?)' : ''));
-  const obj = await r3.json();
-  trendLoadTrackB(obj, 'SharePoint最新');
+  return { token, driveId: (await r2.json()).id };
 }
-// 推移タブを開いた時: 未読込なら自動取得。失敗時は手動📁のフォールバックへ戻す。
+async function trendFetchTrackB(token, driveId) {
+  const url = `https://graph.microsoft.com/v1.0/drives/${driveId}/root:/${encodeURIComponent(TREND_SP_PATH)}:/content`;
+  const r = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+  if (!r.ok) throw new Error('推移データ取得 HTTP ' + r.status + (r.status === 404 ? '(ファイル未配置?)' : ''));
+  trendLoadTrackB(await r.json(), 'SharePoint最新');
+}
+async function trendFetchSnapshot(token, driveId) {
+  const url = `https://graph.microsoft.com/v1.0/drives/${driveId}/root:/${encodeURIComponent(TREND_HISTORY_SP_PATH)}:/content`;
+  const r = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+  if (!r.ok) throw new Error('履歴取得 HTTP ' + r.status + (r.status === 404 ? '(履歴未配置?)' : ''));
+  trendLoadText(await r.text(), 'SharePoint最新(履歴)');
+}
+// 推移タブを開いた時: 未読込なら「過去推移」と「日次スナップショット」を両方自動取得。
+//   どちらか取れれば表示。既定は過去推移、無ければスナップショット。失敗時は手動📁へフォールバック。
 async function trendAutoLoad(force) {
-  if (trendB.loaded && !force) return;
+  if ((trendB.loaded || trendState.loaded) && !force) return;
   if (trendAutoTried && !force) return;
   trendAutoTried = true;
   const empty = document.getElementById('trend-empty');
-  if (empty && !trendB.loaded) {
+  if (empty && !trendB.loaded && !trendState.loaded) {
     empty.hidden = false;
-    empty.innerHTML = '<div class="te-icon">⏳</div><div class="te-title">在庫推移データを取得中…</div><p class="te-hint">SharePointから最新の在庫推移データを読み込んでいます。</p>';
+    empty.innerHTML = '<div class="te-icon">⏳</div><div class="te-title">在庫推移データを取得中…</div><p class="te-hint">SharePointから「過去の推移」と「日次スナップショット」を読み込んでいます。</p>';
   }
   try {
-    await trendFetchFromSharePoint();
+    const { token, driveId } = await trendResolveDrive();
+    const [tb, snap] = await Promise.allSettled([
+      trendFetchTrackB(token, driveId),
+      trendFetchSnapshot(token, driveId),
+    ]);
+    if (tb.status === 'rejected' && snap.status === 'rejected') throw (tb.reason || snap.reason || new Error('取得失敗'));
+    if (tb.status === 'rejected')   console.warn('[trend] 過去推移の取得失敗:', tb.reason && tb.reason.message);
+    if (snap.status === 'rejected') console.warn('[trend] 日次スナップショットの取得失敗:', snap.reason && snap.reason.message);
+    trendMode = (tb.status === 'fulfilled') ? 'trackb' : 'snap';   // 既定=過去推移、無ければスナップ
+    trendApplyMode();
   } catch (e) {
     console.warn('[trend] SharePoint自動取得に失敗:', e && e.message);
     trendAutoTried = false;                       // 次回また試せるように
-    if (empty && !trendB.loaded) empty.innerHTML = TREND_EMPTY_HTML;   // 手動📁のフォールバック表示へ確実に戻す
+    if (empty && !trendB.loaded && !trendState.loaded) empty.innerHTML = TREND_EMPTY_HTML;   // 手動📁のフォールバックへ
   }
 }
 window.trendAutoLoad = trendAutoLoad;
@@ -6374,11 +6500,9 @@ function trendLoadText(text, name) {
   trendState.baselineTs = parsed.baselineTs;
   trendState.loaded = true;
   trendState.deltaLimit = 200;
-  document.getElementById('trend-empty').hidden = true;
-  document.getElementById('trend-main').hidden = false;
-  document.getElementById('trend-count').textContent = `${parsed.runs.length}時点`;
   trendPopulatePick();
-  trendRender();
+  trendMode = 'snap';       // v6.38: 読み込んだ側を表示(自動取得時は後段で既定に戻す)
+  trendApplyMode();         // 空状態を隠す・パネル表示・件数・trendRender をまとめて実施
 }
 
 (function trendWire() {
@@ -6436,15 +6560,13 @@ function _tbDatePlusMonths(iso, months) {
 function trendLoadTrackB(obj, name) {
   trendB.data = obj; trendB.loaded = true; trendB.byName = {}; trendB.evLimit = 100;
   (obj.products || []).forEach(p => { trendB.byName[p.product] = p; });
-  document.getElementById('trend-empty').hidden = true;
-  document.getElementById('trend-main').hidden = true;
-  document.getElementById('trend-trackb').hidden = false;
-  document.getElementById('trend-count').textContent = `${(obj.products || []).length}製品`;
   trendBBuildHierarchy();
   trendBFillCat();
   trendBFillGroup();
   trendBFillPick();
   trendBRender();
+  trendMode = 'trackb';     // v6.38: 読み込んだ側を表示(自動取得時は後段で既定に戻す)
+  trendApplyMode();
 }
 
 // 製品の種別(ウエハ/基板)判定: 基板管理表(SUBSTRATE)に同名があれば基板、それ以外はウエハ。
@@ -8483,7 +8605,7 @@ const CACHE_STORE = 'inventory_cache';
 const CACHE_VERSION = 1;
 // 集計ロジックを大きく変えたら CACHE_SCHEMA_VERSION を上げる
 // (キャッシュ全クリアになる)
-const CACHE_SCHEMA_VERSION = 'v6.35-fc150lc-bump-proc-2026-11-20';
+const CACHE_SCHEMA_VERSION = 'v6.39-kit-incoming-reserve-2026-11-27';
 
 
 
