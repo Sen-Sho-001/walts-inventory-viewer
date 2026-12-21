@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
 
-<title>WALTS 在庫管理ツール v6.43</title>
+<title>WALTS 在庫管理ツール v6.44</title>
 <style>
   :root {
     --bg: #eceef1;
@@ -3324,7 +3324,7 @@ table.history-table .h-stock { font-size: 16px; }
 <div class="app">
 
   <header class="top">
-    <h1>WALTS 在庫管理ツール <span class="sub" id="app-ver">v6.43</span></h1>
+    <h1>WALTS 在庫管理ツール <span class="sub" id="app-ver">v6.44</span></h1>
     <div class="index-info-wrap" id="changes-box">
       <div class="changes-box" id="changes-display">
         <div class="lbl">📂 SharePoint との同期</div>
@@ -3729,6 +3729,7 @@ function setOrder(key, data) {
 //    → 内部ビルドを刻むだけで公開版は自動で追従し、手動更新漏れによるズレが起きない。
 // ============================================================
 const CHANGELOG = [
+  { v: 'v6.44', date: '2026-12-21', text: '毎回ログインが必要で手間、という声を受けて起動時の自動ログインを強化。従来はログイン保持(localStorage)の裏更新が切れた瞬間に「🔑ログインして取得」ボタンを出していたが、その手前に<b>サイレントSSO(ssoSilent)</b>を1段追加。<b>ブラウザでMicrosoft(Office365等)にサインインしたままなら、クリックもポップアップも無しで自動的にログイン</b>してデータを取得する(切れていてもMicrosoftのセッションが生きていれば無操作で入れる)。SSOも不可のときだけ従来どおりログインボタンを表示(後退なし)。補足: ブラウザ内アプリ(SPA)のログイン保持はMicrosoft側で約24時間が上限、かつ起動場所(Z:ファイル/SharePoint/GitHub Pages)ごとに別管理のため、完全無ログインにはならない。ログイン画面の「サインインの状態を維持しますか？→はい」と、毎回同じ起動場所から開くと体感が改善。認証まわりのみ(在庫の数え方・キャッシュへの影響なし)' },
   { v: 'v6.43', date: '2026-12-18', text: '(1)基板WLPのロット<b>0015</b>を保管期限のダミー化から除外(現物の表面検査でNi析出なし＝使用可と判定)。保管期限を超過していても実在庫に計上し、ロット名の横に緑の「✔検査済・使用可(2026-12-18)」バッジを表示。除外は WLP×ロット0015 のみ(他ロット・他製品の保管期限ルールは不変)。(2)CC80TSVの在庫管理ファイルを旧「φ8inch CC80TSV.xlsx」から新「CC80TSVチップ.xlsx」へ切替。旧ファイルはビューアの読込対象から除外し、新ファイルは接頭辞(φ/★)が無くても取り込んで製品名を「CC80TSV」に固定(表示名 C80TSV-0101JY)。数え方(WLP在庫数)とファイル参照が変わるためキャッシュ版数も更新(次回取得で全件再解析)＋基板スキャナ(WALTS_substrate_scanner.js)も再生成' },
   { v: 'v6.42', date: '2026-12-15', text: '見積フォローの「見積までの期限」を、一律計算から<b>見積書の有効期限の実記載</b>ベースに変更。見積書Excelの「有効期限」欄（実測で98.8%記入・1ヶ月58%/3ヶ月28%/絶対日付14%）を日次バッチ(見積有効期限抽出.py)がM番号ごとに抽出し、SharePoint(見積検索ツール/見積有効期限.json)へ配信。見積フォロータブはこれを読み、1ヶ月/3ヶ月→ファイル名日付＋その月数、絶対日付→その日付で残日数を算出。期限セルに根拠(例「1ヶ月」)を表示。見積書に記載が無い/判定できない/ファイル未取得の場合は、画面の「記載なし時の既定」日数で仮計算しつつ<b>⚠期限情報不足</b>と明示（既定の初期値は30日）。CSVに「期限根拠(見積書)」列を追加。表示のみ（在庫の数え方・キャッシュへの影響なし）' },
   { v: 'v6.41', date: '2026-12-03', text: '在庫表の「新フォーマット」に対応。ウエハ在庫表で状態を“セルの塗り色”でなく「状態」列のテキスト（予約／使用済／不良／その他）で管理する新様式を読めるようにした。各ウエハ行に「状態」列があるシートはその文字で在庫/予約/使用済を判定し（空欄＝在庫）、「不良」「その他」は現有在庫・予約・使用済のどれにも数えない（在庫から除外）。「状態」列が無い従来の色管理シートはこれまでどおり塗り色で判定するため既存製品への影響はなし（全89製品で改修前後の集計一致を確認）。新フォーマットでも入荷予定は入荷日の未来日/「*」で従来どおり判定。読み取り対象シートはシート名に依存せず「状態」列の有無で自動判定（運用上はデータシートをロット番号名にし、雛形シートは「元フォーマット」等のまま＝読み取り対象外）。数え方の経路が増えたためキャッシュ版数も更新（次回取得で全件再解析）＋core.js(ヘッドレス集計)も再生成' },
@@ -8687,12 +8688,25 @@ async function getAccessToken(interactive = true) {
       result = await instance.acquireTokenSilent({ ...request, account });
     } catch (e) {
       console.warn('Silent token acquisition failed:', e);
+      // v6.44: refresh token(SPAは24h上限)が切れても、ブラウザのMicrosoftセッションが
+      //   生きていれば ssoSilent(隠しiframe)で無操作ログインを試みる。成功すればクリック不要。
+      try {
+        result = await instance.ssoSilent({ ...request, loginHint: account.username });
+      } catch (e2) {
+        console.warn('ssoSilent failed:', e2);
+        if (!interactive) throw _needsLoginError();
+        result = await instance.acquireTokenPopup(request);
+      }
+    }
+  } else {
+    // v6.44: アカウント未保持でも、まず無操作のSSOを試す(別オリジンや初回でMSセッションがある場合)。
+    try {
+      result = await instance.ssoSilent(request);
+    } catch (e) {
+      console.warn('ssoSilent (no account) failed:', e);
       if (!interactive) throw _needsLoginError();
       result = await instance.acquireTokenPopup(request);
     }
-  } else {
-    if (!interactive) throw _needsLoginError();
-    result = await instance.acquireTokenPopup(request);
   }
   cachedAccessToken = result.accessToken;
   return cachedAccessToken;
