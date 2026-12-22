@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
 
-<title>WALTS 在庫管理ツール v6.44</title>
+<title>WALTS 在庫管理ツール v6.46</title>
 <style>
   :root {
     --bg: #eceef1;
@@ -438,6 +438,11 @@
   @keyframes pulse {
     0%, 100% { box-shadow: 0 0 0 0 rgba(160,32,32,0.4); }
     50% { box-shadow: 0 0 0 6px rgba(160,32,32,0); }
+  }
+  /* v6.45: ログインボタン専用のグロー(WALTS青/共有pulseに影響しないよう別定義) */
+  @keyframes pulse-login {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(52,152,219,0.5); }
+    50% { box-shadow: 0 0 0 6px rgba(52,152,219,0); }
   }
 
 
@@ -2905,6 +2910,7 @@ table.history-table .h-stock { font-size: 16px; }
         out_proc:   cellToNumber(procV),
         out_sample: cellToNumber(smpV),
         stock:      cellToNumber(stkV),
+        has_stock:  (stkV != null && String(stkV).trim() !== ''),  // v6.46: 在庫数量欄に実値あり(空欄メモ行と区別)
         tori_date:  normalizeText(toriV),
         person:     normalizeText(persV),
         color_kind: (colMap.company ? cellFontColor(ws.getCell(r, colMap.company)) : '') || cellFontColor(ws.getCell(r, colMap.lot)),  // v5.30: 赤=予約/青=入荷待ち
@@ -3203,11 +3209,17 @@ table.history-table .h-stock { font-size: 16px; }
     //   v5.31: 1ファイルに旧製品シートと新製品シートが混在すると、シート順の最後=旧シートの
     //   終値(例: 0)を拾って新シートの在庫が無視される不具合があった。確定取引の日付が最新の
     //   シートを「現行」とみなし、そのシートの最終残を現有在庫とする。
+    //   v6.46: 現有在庫のアンカーは「在庫数量欄(I列)に実値がある最後の確定行」に限定する。
+    //     末尾のメモ行(例「sample 1個出庫処理未入力」)は日付空欄で直前の入荷予定行の未来日付を
+    //     引き継ぎ、在庫数量欄も空(=0)のため、従来はこれを最終確定残と誤認して現有在庫を0に潰して
+    //     いた。在庫数量欄が空の行(取引でないメモ行)は基準にしない。明示的な「0」は実値として有効。
     let currentStock = 0;
     let lastTx = null;
     if (confirmedRecs.length) {
-      const lastPerSheet = new Map();   // sheet → その最終確定レコード (confirmedRecsはシート順→row順)
-      confirmedRecs.forEach(rc => { lastPerSheet.set(rc.sheet, rc); });
+      const balanceRecs = confirmedRecs.filter(r => r.has_stock);  // 在庫数量欄に実値がある確定行のみ
+      const pool = balanceRecs.length ? balanceRecs : confirmedRecs;  // フォールバック(万一全行空欄なら従来挙動)
+      const lastPerSheet = new Map();   // sheet → その最終確定残レコード (poolはシート順→row順)
+      pool.forEach(rc => { lastPerSheet.set(rc.sheet, rc); });
       for (const rec of lastPerSheet.values()) {
         if (!lastTx || (rec.date_iso || '') > (lastTx.date_iso || '')) lastTx = rec;
       }
@@ -3324,7 +3336,7 @@ table.history-table .h-stock { font-size: 16px; }
 <div class="app">
 
   <header class="top">
-    <h1>WALTS 在庫管理ツール <span class="sub" id="app-ver">v6.44</span></h1>
+    <h1>WALTS 在庫管理ツール <span class="sub" id="app-ver">v6.46</span></h1>
     <div class="index-info-wrap" id="changes-box">
       <div class="changes-box" id="changes-display">
         <div class="lbl">📂 SharePoint との同期</div>
@@ -3729,6 +3741,8 @@ function setOrder(key, data) {
 //    → 内部ビルドを刻むだけで公開版は自動で追従し、手動更新漏れによるズレが起きない。
 // ============================================================
 const CHANGELOG = [
+  { v: 'v6.46', date: '2026-12-22', text: '基板(KIT)の<b>現有在庫が0に化ける不具合を修正</b>。台帳末尾に日付空欄のメモ行(例「sample 1個出庫処理未入力」)があると、その行が直前の「入荷予定」行の未来日付を引き継ぎ、在庫数量欄も空(=0)のため、スキャナがこれを最終確定残と誤認して現有在庫を0に潰していた(例: FC150(S)-0106JY 2x2(SAC) は現物100ケあるのに実在庫0・入荷予定1000だけ表示)。修正後は<b>現有在庫のアンカーを「在庫数量欄に実値がある最後の確定行」に限定</b>(空欄のメモ行は基準にしない／明示的な「0」は従来どおり有効)。全21基板で回帰確認し、影響はFC150(S)-0106JY(0→100)とFC120(S)-0101JY(0→95)の2件のみ(他は不変)。数え方が変わるためキャッシュ版数も更新(次回取得で全件再解析)＋基板スキャナ(WALTS_substrate_scanner.js)も再生成' },
+  { v: 'v6.45', date: '2026-12-21', text: 'ログインが必要なときの「🔑ログインして取得」ボタンを<b>見逃さないよう大きく目立つデザイン</b>に変更。従来はステータス行に埋め込まれた小さなボタン(padding:4px)だったが、<b>WALTS青の大ボタン＋「👉 ここをクリックしてログイン」の明確な文言＋点滅＋グロー(光る枠)</b>で、どこを押せばよいか一目で分かるようにした。押し忘れ防止が目的で、挙動は従来と同じ(クリックで対話ログイン→データ取得)。表示のみ(在庫の数え方・キャッシュへの影響なし)' },
   { v: 'v6.44', date: '2026-12-21', text: '毎回ログインが必要で手間、という声を受けて起動時の自動ログインを強化。従来はログイン保持(localStorage)の裏更新が切れた瞬間に「🔑ログインして取得」ボタンを出していたが、その手前に<b>サイレントSSO(ssoSilent)</b>を1段追加。<b>ブラウザでMicrosoft(Office365等)にサインインしたままなら、クリックもポップアップも無しで自動的にログイン</b>してデータを取得する(切れていてもMicrosoftのセッションが生きていれば無操作で入れる)。SSOも不可のときだけ従来どおりログインボタンを表示(後退なし)。補足: ブラウザ内アプリ(SPA)のログイン保持はMicrosoft側で約24時間が上限、かつ起動場所(Z:ファイル/SharePoint/GitHub Pages)ごとに別管理のため、完全無ログインにはならない。ログイン画面の「サインインの状態を維持しますか？→はい」と、毎回同じ起動場所から開くと体感が改善。認証まわりのみ(在庫の数え方・キャッシュへの影響なし)' },
   { v: 'v6.43', date: '2026-12-18', text: '(1)基板WLPのロット<b>0015</b>を保管期限のダミー化から除外(現物の表面検査でNi析出なし＝使用可と判定)。保管期限を超過していても実在庫に計上し、ロット名の横に緑の「✔検査済・使用可(2026-12-18)」バッジを表示。除外は WLP×ロット0015 のみ(他ロット・他製品の保管期限ルールは不変)。(2)CC80TSVの在庫管理ファイルを旧「φ8inch CC80TSV.xlsx」から新「CC80TSVチップ.xlsx」へ切替。旧ファイルはビューアの読込対象から除外し、新ファイルは接頭辞(φ/★)が無くても取り込んで製品名を「CC80TSV」に固定(表示名 C80TSV-0101JY)。数え方(WLP在庫数)とファイル参照が変わるためキャッシュ版数も更新(次回取得で全件再解析)＋基板スキャナ(WALTS_substrate_scanner.js)も再生成' },
   { v: 'v6.42', date: '2026-12-15', text: '見積フォローの「見積までの期限」を、一律計算から<b>見積書の有効期限の実記載</b>ベースに変更。見積書Excelの「有効期限」欄（実測で98.8%記入・1ヶ月58%/3ヶ月28%/絶対日付14%）を日次バッチ(見積有効期限抽出.py)がM番号ごとに抽出し、SharePoint(見積検索ツール/見積有効期限.json)へ配信。見積フォロータブはこれを読み、1ヶ月/3ヶ月→ファイル名日付＋その月数、絶対日付→その日付で残日数を算出。期限セルに根拠(例「1ヶ月」)を表示。見積書に記載が無い/判定できない/ファイル未取得の場合は、画面の「記載なし時の既定」日数で仮計算しつつ<b>⚠期限情報不足</b>と明示（既定の初期値は30日）。CSVに「期限根拠(見積書)」列を追加。表示のみ（在庫の数え方・キャッシュへの影響なし）' },
@@ -8720,7 +8734,7 @@ const CACHE_STORE = 'inventory_cache';
 const CACHE_VERSION = 1;
 // 集計ロジックを大きく変えたら CACHE_SCHEMA_VERSION を上げる
 // (キャッシュ全クリアになる)
-const CACHE_SCHEMA_VERSION = 'v6.43-wlp0015-cc80tsv-2026-12-18';
+const CACHE_SCHEMA_VERSION = 'v6.46-substrate-balance-anchor-2026-12-22';
 
 
 
@@ -9086,11 +9100,22 @@ async function bootSharePointFlow(forceRefresh = false, interactive = true) {
     //   (ポップアップはユーザーのクリック操作がないとブラウザにブロックされるため)
     if (err && err.code === 'NEEDS_INTERACTIVE_LOGIN') {
       statusText.textContent = '';
+      // v6.45: ログインボタンを見逃さないよう、大きく・点滅して目立つデザインに。
       const msg = document.createElement('span');
       msg.textContent = '🔑 ログインが必要です — ';
+      msg.style.cssText = 'font-weight:700; color:#1f6fb2; vertical-align:middle;';
       const loginBtn = document.createElement('button');
-      loginBtn.textContent = 'ログインして取得';
-      loginBtn.style.cssText = 'padding:4px 14px; font-size:14px; cursor:pointer; vertical-align:middle;';
+      loginBtn.innerHTML = '👉 ここをクリックしてログイン';
+      loginBtn.style.cssText = [
+        'padding:10px 26px', 'font-size:17px', 'font-weight:800',
+        'cursor:pointer', 'vertical-align:middle', 'margin-left:4px',
+        'color:#fff', 'background:#3498db', 'border:none', 'border-radius:8px',
+        'letter-spacing:0.04em',
+        'animation:pulse-login 1.4s ease-in-out infinite, blink 2.2s ease-in-out infinite',
+        'box-shadow:0 2px 8px rgba(52,152,219,0.4)'
+      ].join(';');
+      loginBtn.addEventListener('mouseenter', () => { loginBtn.style.background = '#5dade2'; });
+      loginBtn.addEventListener('mouseleave', () => { loginBtn.style.background = '#3498db'; });
       loginBtn.addEventListener('click', () => { cachedAccessToken = null; bootSharePointFlow(forceRefresh, true); });
       statusText.appendChild(msg);
       statusText.appendChild(loginBtn);
