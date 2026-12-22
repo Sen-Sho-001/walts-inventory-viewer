@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
 
-<title>WALTS 在庫管理ツール v6.46</title>
+<title>WALTS 在庫管理ツール v6.47</title>
 <style>
   :root {
     --bg: #eceef1;
@@ -3336,7 +3336,7 @@ table.history-table .h-stock { font-size: 16px; }
 <div class="app">
 
   <header class="top">
-    <h1>WALTS 在庫管理ツール <span class="sub" id="app-ver">v6.46</span></h1>
+    <h1>WALTS 在庫管理ツール <span class="sub" id="app-ver">v6.47</span></h1>
     <div class="index-info-wrap" id="changes-box">
       <div class="changes-box" id="changes-display">
         <div class="lbl">📂 SharePoint との同期</div>
@@ -3741,6 +3741,7 @@ function setOrder(key, data) {
 //    → 内部ビルドを刻むだけで公開版は自動で追従し、手動更新漏れによるズレが起きない。
 // ============================================================
 const CHANGELOG = [
+  { v: 'v6.47', date: '2026-12-22', text: '基板詳細の<b>取引履歴の表示を整理</b>。(1)在庫欄は<b>元の在庫数量セルに実値がある行だけ数字を表示</b>し、空欄セル(入荷予定の未着ロット行など)は在庫欄を<b>空</b>にした(従来は空セルを0と表示していた)。(2)取引量も在庫数量欄の値も無い<b>純粋なメモ/予定文だけの行</b>(例「sample 1個出庫処理未入力」)は履歴に表示しない。入荷予定行自体(入庫数量あり)は従来どおり表示し、在庫欄のみ空にする。表示のみ(在庫の数え方・キャッシュへの影響なし)' },
   { v: 'v6.46', date: '2026-12-22', text: '基板(KIT)の<b>現有在庫が0に化ける不具合を修正</b>。台帳末尾に日付空欄のメモ行(例「sample 1個出庫処理未入力」)があると、その行が直前の「入荷予定」行の未来日付を引き継ぎ、在庫数量欄も空(=0)のため、スキャナがこれを最終確定残と誤認して現有在庫を0に潰していた(例: FC150(S)-0106JY 2x2(SAC) は現物100ケあるのに実在庫0・入荷予定1000だけ表示)。修正後は<b>現有在庫のアンカーを「在庫数量欄に実値がある最後の確定行」に限定</b>(空欄のメモ行は基準にしない／明示的な「0」は従来どおり有効)。全21基板で回帰確認し、影響はFC150(S)-0106JY(0→100)とFC120(S)-0101JY(0→95)の2件のみ(他は不変)。数え方が変わるためキャッシュ版数も更新(次回取得で全件再解析)＋基板スキャナ(WALTS_substrate_scanner.js)も再生成' },
   { v: 'v6.45', date: '2026-12-21', text: 'ログインが必要なときの「🔑ログインして取得」ボタンを<b>見逃さないよう大きく目立つデザイン</b>に変更。従来はステータス行に埋め込まれた小さなボタン(padding:4px)だったが、<b>WALTS青の大ボタン＋「👉 ここをクリックしてログイン」の明確な文言＋点滅＋グロー(光る枠)</b>で、どこを押せばよいか一目で分かるようにした。押し忘れ防止が目的で、挙動は従来と同じ(クリックで対話ログイン→データ取得)。表示のみ(在庫の数え方・キャッシュへの影響なし)' },
   { v: 'v6.44', date: '2026-12-21', text: '毎回ログインが必要で手間、という声を受けて起動時の自動ログインを強化。従来はログイン保持(localStorage)の裏更新が切れた瞬間に「🔑ログインして取得」ボタンを出していたが、その手前に<b>サイレントSSO(ssoSilent)</b>を1段追加。<b>ブラウザでMicrosoft(Office365等)にサインインしたままなら、クリックもポップアップも無しで自動的にログイン</b>してデータを取得する(切れていてもMicrosoftのセッションが生きていれば無操作で入れる)。SSOも不可のときだけ従来どおりログインボタンを表示(後退なし)。補足: ブラウザ内アプリ(SPA)のログイン保持はMicrosoft側で約24時間が上限、かつ起動場所(Z:ファイル/SharePoint/GitHub Pages)ごとに別管理のため、完全無ログインにはならない。ログイン画面の「サインインの状態を維持しますか？→はい」と、毎回同じ起動場所から開くと体感が改善。認証まわりのみ(在庫の数え方・キャッシュへの影響なし)' },
@@ -4848,8 +4849,15 @@ function renderSubCard(s) {
   
   // 履歴表 (新しい順 = 配列の逆順)
   const historyRows = [...(s.history || [])].reverse().map(h => {
-    const stockCls = h.stock < 0 ? 'minus' : '';
     const outTotal = h.out_sale + h.out_proc;
+    const hasTx = (h.in_qty || 0) > 0 || outTotal > 0 || (h.out_sample || 0) > 0;
+    // v6.47: 在庫数量欄に実値があるか(旧キャッシュ=has_stock未定義は従来どおり表示扱い)
+    const hasStockVal = (h.has_stock !== undefined) ? h.has_stock : true;
+    // v6.47: 取引量も在庫数量欄の値も無い純粋なメモ/予定文の行(例「sample 1個出庫処理未入力」)は履歴に出さない
+    if (!hasTx && !hasStockVal) return '';
+    const stockCls = h.stock < 0 ? 'minus' : '';
+    // v6.47: 在庫数量欄が空の行(入荷予定の未着ロット等)は在庫セルを空にする(0を表示しない)
+    const stockCell = hasStockVal ? h.stock : '';
     return `
       <tr>
         <td class="h-date">${escape(h.date)}</td>
@@ -4861,7 +4869,7 @@ function renderSubCard(s) {
         <td class="h-num h-in ${h.in_qty===0?'zero':''}">${h.in_qty || ''}</td>
         <td class="h-num h-out ${outTotal===0?'zero':''}">${outTotal || ''}</td>
         <td class="h-num h-sample ${h.out_sample===0?'zero':''}">${h.out_sample || ''}</td>
-        <td class="h-num h-stock ${stockCls}">${h.stock}</td>
+        <td class="h-num h-stock ${stockCls}">${stockCell}</td>
       </tr>
     `;
   }).join('');
