@@ -2184,6 +2184,13 @@ table.quote-table td.q-fissue.q-datediff { color: #c0392b; font-weight: 700; bac
 table.quote-table .q-basis-db24 { margin-left: 5px; font-size: 11px; font-weight: 600; color: #8a6d3b; background: #fcf3dd; border-radius: 3px; padding: 0 4px; }
 /* v6.42: 有効期限の根拠バッジ */
 table.quote-table .q-vbasis { margin-left: 5px; font-size: 11px; font-weight: 600; color: #2a5a8a; background: #e6f0fa; border-radius: 3px; padding: 0 4px; white-space: nowrap; }
+/* v6.50(見積フォロー追補): 見積書(SharePoint)ジャンプリンク */
+table.quote-table .q-quotelink { margin-left: 5px; font-size: 11px; font-weight: 600; color: #1769aa; text-decoration: none; white-space: nowrap; border: 1px solid #bcd6ee; background: #eef6fd; border-radius: 3px; padding: 0 5px; }
+table.quote-table .q-quotelink:hover { background: #d7ebfb; text-decoration: underline; }
+/* v6.50(見積フォロー追補): 受注D番号の他ウエハ割当バッジ(塩漬け=解放候補を強調 / 割当なし=控えめ) */
+/*   長くなるので2行目(別行)に送る(display:block)。1行目=状態＋期限、2行目=他ウエハ割当。 */
+table.quote-table .q-dalloc { display: block; width: fit-content; margin: 3px 0 0; font-size: 11px; font-weight: 700; color: #b02626; background: #fde2e0; border: 1px solid #eeb3ad; border-radius: 3px; padding: 0 5px; white-space: normal; }
+table.quote-table .q-dnoalloc { display: block; width: fit-content; margin: 3px 0 0; font-size: 11px; font-weight: 600; color: #5a6b7a; background: #eef1f5; border: 1px solid #d3dae2; border-radius: 3px; padding: 0 5px; }
 table.quote-table .q-vwarn { margin-left: 5px; font-size: 11px; font-weight: 700; color: #a3450a; background: #ffe7d1; border: 1px solid #f0b48a; border-radius: 3px; padding: 0 4px; white-space: nowrap; }
 table.quote-table td.q-term { white-space: nowrap; font-weight: 700; }
 .q-term.q-expired { color: #b02626; }
@@ -3182,7 +3189,7 @@ table.history-table .h-stock { font-size: 16px; }
     // v6.39: 未入荷(入荷予定)の入庫行より“後”に現れる出庫は、その未着ロットに対する
     //   予約(入荷予定への引当)とみなす。実日付やD番号が入っていても現物は未着なので
     //   確定出庫(現有在庫を減らす)にはしない=入予定予約。次に確定入荷(現物到着)が来たら解除。
-    //   例: 「2027年1月末入荷予定」(E=500)の下の D9487(89)/M13707(89) は入予定予約178。
+    //   例: 「2027年1月末入荷予定」(E=500)の下の D番号(89)/M番号(89) は入予定予約178。
     {
       const bySheet = {};
       allRecords.forEach(r => { (bySheet[r.sheet] = bySheet[r.sheet] || []).push(r); });
@@ -3486,7 +3493,7 @@ table.history-table .h-stock { font-size: 16px; }
     <div id="quote-empty" class="trend-empty">
       <div class="te-icon">📋</div>
       <div class="te-title">見積フォロー（在庫予約中のM番号）</div>
-      <p>在庫で予約（M番号）が入っている見積の<b>有効期限までの残日数</b>・<b>受注/失注</b>状況を一覧します。期限は<b>見積書の有効期限の実記載</b>（1ヶ月／3ヶ月／日付）を使い、記載が無い等の場合は既定日数で仮計算し<b>⚠期限情報不足</b>と表示します。見積データ（db24）は在庫Excelと同じログインでSharePointから読み込みます。</p>
+      <p>在庫で予約（M番号）が入っている見積の<b>有効期限までの残日数</b>・<b>受注/失注</b>状況を一覧します。期限は<b>見積書の有効期限の実記載</b>（1ヶ月／3ヶ月／日付）を使い、表示は<b>期限日（年-月-日）に統一</b>（元の根拠はマウスを乗せると表示）。記載が無い等の場合は既定日数で仮計算し<b>⚠期限情報不足</b>と表示します。各行のM番号の横の<b>📄見積書</b>から見積書（Excel）を開けます。<b>受注済</b>の行は、その受注（D番号）が<b>別のウエハに割り当たっているか</b>を表示します（割当あり＝元のM予約は<b>解放候補</b>として強調。割当なし＝このM予約をD番号へ書換）。見積データ（db24）は在庫Excelと同じログインでSharePointから読み込みます。</p>
       <button type="button" class="trend-load" onclick="quoteAutoLoad(true)">🔄 見積データを取得</button>
       <p class="te-hint">「見積検索ツール」の最新データ（毎日更新）を参照します。</p>
     </div>
@@ -3741,7 +3748,7 @@ function setOrder(key, data) {
 //    → 内部ビルドを刻むだけで公開版は自動で追従し、手動更新漏れによるズレが起きない。
 // ============================================================
 const CHANGELOG = [
-  { v: 'v6.50', date: '2026-12-24', text: 'FC系の工程分割のPI/ボール判定を<b>「色＋文字/日付の有無」で発注状態まで見るよう整備</b>。(1)塗り色があっても<b>文字・日付が無い空セルは「未発注」とみなし工程にカウントしない</b>(ベース=SiNベース扱い)。発注すると業者名・C番号・@単価・日付等が入り、その時点で工程(PI/ボール)に計上。注記キーワード(加工/完了/予定)は必須にしない。(2)年なし日付の解釈を looksLikeProcessDate に揃え<b>スラッシュ区切り限定</b>にし、「最短納期希望（<b>3.5</b>～4か月）」の"3.5"を3月5日と誤読して入荷予定へ化けていた不具合を修正。日付があれば「予定」と書かれていても<b>その日付×現在日で入荷済み(過去)/加工中=入荷予定(未来)を判定</b>。例: FC200JY(SID09-0016)のボール付きが<b>在庫0→フリー在庫4枚＋予約1枚</b>に(緑のPI空セルは未発注のためSiNベースのまま)。全5製品で総数保存を確認し、<b>FC150JY・FC150SC・FC120は数値不変(回帰なし)</b>。数え方が変わるためキャッシュ版数も更新＋core.js再生成' },
+  { v: 'v6.50', date: '2026-12-24', text: '【見積フォロー追補】期限表示を<b>「期限日(年-月-日)」に統一</b>(1ヶ月/3ヶ月もファイル名日付＋月数で実際の期限日に換算。元の根拠はツールチップに保持)。各行の<b>M番号の横に「📄見積書」リンクを追加</b>し、見積データの<b>View列(SharePointの見積書URL)</b>を新しいタブで開く(製品名クリックは従来どおり在庫Excelを開く)。明細表に<b>「担当者」列を追加</b>(顧客の隣)し、横幅対策で<b>担当者は姓(名字)だけ表示</b>(マウスオーバーで全名)。社員名を公開ソースに載せないため<b>社内担当者の姓リストはSharePointの非公開JSON(担当者姓.json)からログイン後に読込</b>(公開HTML側は全国的に一般的な姓のみ。新しい担当者はJSONに追記)。<b>受注済の行に「他ウエハ割当」判定を追加</b>: 受注(D番号)が在庫上で別のウエハに割り当たっていれば、元のM予約は塩漬け＝<b>解放候補</b>として赤バッジ＋失注と同じ強調で上位表示し、製品ごと集計でも「予約解除すべき」に算入(他ウエハ割当が無ければ従来どおりD番号へ要書換)。判定は在庫の予約/使用文字列からD番号を収集し、同じ予約枠にMとDが併記された同一ウエハは除外。例: ある受注(D番号)が同製品の別シートで使用済=別ウエハに割当済みなら、その見積(M番号)の予約は解放候補になる。判定には使用済スロットの顧客(D番号)が要るため、在庫データに使用済顧客(used_customers)を新規収集するようスキャナを拡張(カウントは不変)。この新フィールドのためキャッシュ版数を更新し、次回取得で全件再解析する(表示バージョンはv6.50のまま)。CSVにも「受注の他ウエハ割当」列を追加(あわせて従来欠けていた「状態」列の値ズレも是正)。《以下v6.50本体》FC系の工程分割のPI/ボール判定を<b>「色＋文字/日付の有無」で発注状態まで見るよう整備</b>。(1)塗り色があっても<b>文字・日付が無い空セルは「未発注」とみなし工程にカウントしない</b>(ベース=SiNベース扱い)。発注すると業者名・C番号・@単価・日付等が入り、その時点で工程(PI/ボール)に計上。注記キーワード(加工/完了/予定)は必須にしない。(2)年なし日付の解釈を looksLikeProcessDate に揃え<b>スラッシュ区切り限定</b>にし、「最短納期希望（<b>3.5</b>～4か月）」の"3.5"を3月5日と誤読して入荷予定へ化けていた不具合を修正。日付があれば「予定」と書かれていても<b>その日付×現在日で入荷済み(過去)/加工中=入荷予定(未来)を判定</b>。例: FC200JY(SID09-0016)のボール付きが<b>在庫0→フリー在庫4枚＋予約1枚</b>に(緑のPI空セルは未発注のためSiNベースのまま)。全5製品で総数保存を確認し、<b>FC150JY・FC150SC・FC120は数値不変(回帰なし)</b>。数え方が変わるためキャッシュ版数も更新＋core.js再生成' },
   { v: 'v6.48', date: '2026-12-24', text: 'FC150JYと同じ<b>工程分割(SiNベース/PI塗布済/PI+ボール)を FC150SC・FC120・FC200・FC200SC の4製品にも適用</b>。PI列・ボール列の注記でウエハ毎に工程を判定し、加工日が過ぎていれば完了(手元在庫)・未来なら加工中(入荷予定)。表示名は対応表の各JY名＋工程ラベル(例 FC200JY PI+ボール)。<b>FC120 は台帳に「ボール」列が無いため SiNベース/PI塗布済 の2分割</b>(PI+ボール工程なし)。数え方が変わるためキャッシュ版数も更新(次回取得で全件再解析)＋core.js再生成' },
   { v: 'v6.47', date: '2026-12-22', text: '基板詳細の<b>取引履歴の表示を整理</b>。(1)在庫欄は<b>元の在庫数量セルに実値がある行だけ数字を表示</b>し、空欄セル(入荷予定の未着ロット行など)は在庫欄を<b>空</b>にした(従来は空セルを0と表示していた)。(2)取引量も在庫数量欄の値も無い<b>純粋なメモ/予定文だけの行</b>(例「sample 1個出庫処理未入力」)は履歴に表示しない。入荷予定行自体(入庫数量あり)は従来どおり表示し、在庫欄のみ空にする。表示のみ(在庫の数え方・キャッシュへの影響なし)' },
   { v: 'v6.46', date: '2026-12-22', text: '基板(KIT)の<b>現有在庫が0に化ける不具合を修正</b>。台帳末尾に日付空欄のメモ行(例「sample 1個出庫処理未入力」)があると、その行が直前の「入荷予定」行の未来日付を引き継ぎ、在庫数量欄も空(=0)のため、スキャナがこれを最終確定残と誤認して現有在庫を0に潰していた(例: FC150(S)-0106JY 2x2(SAC) は現物100ケあるのに実在庫0・入荷予定1000だけ表示)。修正後は<b>現有在庫のアンカーを「在庫数量欄に実値がある最後の確定行」に限定</b>(空欄のメモ行は基準にしない／明示的な「0」は従来どおり有効)。全21基板で回帰確認し、影響はFC150(S)-0106JY(0→100)とFC120(S)-0101JY(0→95)の2件のみ(他は不変)。数え方が変わるためキャッシュ版数も更新(次回取得で全件再解析)＋基板スキャナ(WALTS_substrate_scanner.js)も再生成' },
@@ -3751,7 +3758,7 @@ const CHANGELOG = [
   { v: 'v6.42', date: '2026-12-15', text: '見積フォローの「見積までの期限」を、一律計算から<b>見積書の有効期限の実記載</b>ベースに変更。見積書Excelの「有効期限」欄（実測で98.8%記入・1ヶ月58%/3ヶ月28%/絶対日付14%）を日次バッチ(見積有効期限抽出.py)がM番号ごとに抽出し、SharePoint(見積検索ツール/見積有効期限.json)へ配信。見積フォロータブはこれを読み、1ヶ月/3ヶ月→ファイル名日付＋その月数、絶対日付→その日付で残日数を算出。期限セルに根拠(例「1ヶ月」)を表示。見積書に記載が無い/判定できない/ファイル未取得の場合は、画面の「記載なし時の既定」日数で仮計算しつつ<b>⚠期限情報不足</b>と明示（既定の初期値は30日）。CSVに「期限根拠(見積書)」列を追加。表示のみ（在庫の数え方・キャッシュへの影響なし）' },
   { v: 'v6.41', date: '2026-12-03', text: '在庫表の「新フォーマット」に対応。ウエハ在庫表で状態を“セルの塗り色”でなく「状態」列のテキスト（予約／使用済／不良／その他）で管理する新様式を読めるようにした。各ウエハ行に「状態」列があるシートはその文字で在庫/予約/使用済を判定し（空欄＝在庫）、「不良」「その他」は現有在庫・予約・使用済のどれにも数えない（在庫から除外）。「状態」列が無い従来の色管理シートはこれまでどおり塗り色で判定するため既存製品への影響はなし（全89製品で改修前後の集計一致を確認）。新フォーマットでも入荷予定は入荷日の未来日/「*」で従来どおり判定。読み取り対象シートはシート名に依存せず「状態」列の有無で自動判定（運用上はデータシートをロット番号名にし、雛形シートは「元フォーマット」等のまま＝読み取り対象外）。数え方の経路が増えたためキャッシュ版数も更新（次回取得で全件再解析）＋core.js(ヘッドレス集計)も再生成' },
   { v: 'v6.40', date: '2026-12-02', text: 'HBMシリーズの在庫表示の並び順を変更。世代（無印HBM→HBM3→HBM3CT）ごとに「-T → -M → IP版（IPHBM系）」の順で揃えた。具体的には HBM-T→HBM-M→IPHBM、HBM3-T→HBM3-M→IPHBM3、HBM3CT-T→HBM3CT-M→IPHBM3CT の並び（従来はアルファベット順）。表示順のみ（在庫の数え方・キャッシュへの影響なし）' },
-  { v: 'v6.39', date: '2026-11-27', text: '基板(KIT)で「未入荷（入荷予定）ロットの行より“下”に書かれた出庫」を、そのロットへの予約（入予定予約）として数えるよう変更。従来は実日付やD番号が入っていると確定出庫＝現有在庫を減らす扱いになり、未着の在庫を引いた残（壊れた在庫数量列の値）を現在庫と誤認していた。今後は未入荷行の後に現れる出庫は（D番号・M番号どちらでも）入荷予定への引当とみなし、次に現物が確定入荷するまでは現有在庫を減らさない。例：FC150LC(S)-0303JY は「2027年1月末入荷予定(500)」の下の D9487(89)/M13707(89)=178 を入予定予約とし、現有在庫63（うち予約60＝M13364 40＋問い合わせ20、使える分3）／入荷予定500（うち予約178）と算出。数え方が変わるためキャッシュ版数も更新（次回取得で全件再解析）＋基板スキャナ(from_chat)も同修正' },
+  { v: 'v6.39', date: '2026-11-27', text: '基板(KIT)で「未入荷（入荷予定）ロットの行より“下”に書かれた出庫」を、そのロットへの予約（入予定予約）として数えるよう変更。従来は実日付やD番号が入っていると確定出庫＝現有在庫を減らす扱いになり、未着の在庫を引いた残（壊れた在庫数量列の値）を現在庫と誤認していた。今後は未入荷行の後に現れる出庫は（D番号・M番号どちらでも）入荷予定への引当とみなし、次に現物が確定入荷するまでは現有在庫を減らさない。例：FC150LC(S)-0303JY は「2027年1月末入荷予定(500)」の下の D番号(89)/M番号(89)=178 を入予定予約とし、現有在庫63（うち予約60＝ある見積40＋問い合わせ20、使える分3）／入荷予定500（うち予約178）と算出。数え方が変わるためキャッシュ版数も更新（次回取得で全件再解析）＋基板スキャナ(from_chat)も同修正' },
   { v: 'v6.38', date: '2026-11-26', text: '「📈 在庫推移」タブを開くと、これまで自動表示されていた「過去の推移（復元）」に加えて「日次スナップショット（前向き履歴）」も自動で読み込むようにし、上部の切替バー（📉 過去の推移 ／ 📈 日次スナップショット）でワンクリックで行き来できるようにした。スナップショットは毎日3回（9/13/17時）記録している実在庫の時系列で、SharePoint（Claude_code_tools/在庫推移/在庫履歴.jsonl）から在庫Excelと同じログインで取得（従来は手元ファイルのドラッグ&ドロップが必要だった）。片方しか取得できない場合はそちらのみ表示、両方失敗時は従来どおり📁手動読込へフォールバック。公開側はスナップショット取得バッチが全月の履歴を1本に結合して配布フォルダへ出力。表示のみ（在庫の数え方・キャッシュへの影響なし）' },
   { v: 'v6.37', date: '2026-11-24', text: '見積フォローの「見積までの期限（残日数）」の基準を、db24の発行日から「見積書ファイル名の日付」に変更。db24の発行日は採番日になる場合があり実際の見積日とズレるため。ファイル名(path_rel)先頭のYYYYMMDDを採用し、無い行のみ従来どおりdb24発行日で計算（その行は期限欄に「※発行日」表示）。有効期間プルダウン・列見出し・表下の注記を「ファイル名日付基準」に変更して基準を明示。CSVにも「期限基準」列を追加。表示のみ（在庫の数え方に影響なし）' },
   { v: 'v6.36', date: '2026-11-24', text: '見積フォローに「ファイル名(日付)」列を発行日の隣に追加。見積書ファイル名(path_rel)の先頭YYYYMMDDを日付として表示し、db24発行日と相違する行は赤で強調（採番日ズレの気づき用）。表示のみ' },
@@ -5918,7 +5925,9 @@ const QUOTE_SP_PATH = 'Claude_code_tools/見積検索ツール/data.js';
 const DB30_SP_PATH = 'Claude_code_tools/TOKIUMツール/db30_仕入販売管理_最新.csv';
 // v6.42: 見積書の「有効期限」実記載(M番号→1ヶ月/3ヶ月/日付)を日次バッチが抽出し配信。期限を一律計算でなく見積書どおりに。
 const VALIDITY_SP_PATH = 'Claude_code_tools/見積検索ツール/見積有効期限.json';
-const quoteState = { loaded: false, tried: false, lookup: null, generated: '', dmap: null, vmap: null, validityGen: '', view: 'detail' };
+// v6.50(見積フォロー追補): 社内担当者の姓リストは公開HTMLに置かず、SharePointの非公開JSONからログイン後に読む。
+const SURNAME_SP_PATH = 'Claude_code_tools/見積検索ツール/担当者姓.json';
+const quoteState = { loaded: false, tried: false, lookup: null, generated: '', dmap: null, vmap: null, validityGen: '', surnames: null, view: 'detail' };
 const QUOTE_EMPTY_HTML = (document.getElementById('quote-empty') || {}).innerHTML || '';
 const QUOTE_MNUM_RE = /M\d{3,}/g;
 
@@ -5941,7 +5950,9 @@ function quoteBuildLookup() {
   const cols = window.QV_COLS || [];
   const rows = window.QV_ROWS || [];
   const idx = {};
-  ['新見積No.', '発行日', '見積状況', 'D No.', '品名', '顧客名', '担当者', 'path_rel'].forEach(name => { idx[name] = cols.indexOf(name); });
+  ['新見積No.', '発行日', '見積状況', 'D No.', '品名', '顧客名', '担当者', 'path_rel', 'View'].forEach(name => { idx[name] = cols.indexOf(name); });
+  // v6.50(見積フォロー追補): View列は見積書(サイボウズ/SharePoint)のURL。"URL,添付名"の形があるのでURL部分だけ取り出す。
+  const cleanViewUrl = (v) => { const s = String(v || '').trim(); return s.toLowerCase().startsWith('http') ? s.split(/[,\s]/)[0] : ''; };
   // v6.36: 見積書ファイルのパス(path_rel)の「ファイル名先頭 YYYYMMDD」から日付を取り出す。
   //   db24の発行日は採番日になる場合があるため、ファイル名日付を並列表示する用。
   const fileDateFrom = (pr) => {
@@ -5961,6 +5972,7 @@ function quoteBuildLookup() {
       cust:   idx['顧客名'] >= 0 ? String(r[idx['顧客名']] || '').trim() : '',
       tanto:  idx['担当者'] >= 0 ? String(r[idx['担当者']] || '').trim() : '',
       fileIssue: idx['path_rel'] >= 0 ? fileDateFrom(r[idx['path_rel']]) : '',
+      view:   idx['View'] >= 0 ? cleanViewUrl(r[idx['View']]) : '',   // v6.50: 見積書(SharePoint)URL
     });
   }
   quoteState.lookup = map;
@@ -6032,6 +6044,15 @@ async function quoteFetchValidity(token, driveId) {
   quoteState.vmap = map;
   quoteState.validityGen = (j && j.generated_at) || '';
 }
+// v6.50(見積フォロー追補): 社内担当者の姓リストをSharePoint(非公開)から読み、姓抽出に使う。失敗時は一般姓辞書のみで動作。
+async function quoteFetchSurnames(token, driveId) {
+  const url = `https://graph.microsoft.com/v1.0/drives/${driveId}/root:/${encodeURIComponent(SURNAME_SP_PATH)}:/content`;
+  const r = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+  if (!r.ok) throw new Error('担当者姓.json取得 HTTP ' + r.status);
+  const j = await r.json();
+  const arr = (j && j.surnames) || [];
+  quoteState.surnames = new Set(arr.filter(Boolean).map(s => String(s).trim()).filter(Boolean));
+}
 function addMonths(dt, n) { const d = new Date(dt.getTime()); const day = d.getDate(); d.setMonth(d.getMonth() + n); if (d.getDate() < day) d.setDate(0); return d; }
 // 在庫(INVENTORY)の予約ロットから M番号 → 製品名/顧客(生)/Excelリンク(シート)/予約枚数 を収集
 function collectInventoryQuoteMs() {
@@ -6060,11 +6081,66 @@ function collectInventoryQuoteMs() {
   }
   return byM;
 }
+// 受注(D番号)が実際にどのウエハへ割り当たっているかを在庫の予約/使用文字列から収集。
+//   byD: D番号 → [{product, cust}]。custは元の予約文字列(MとDの併記判定に使う)。
+//   用途: 受注済なのに別ウエハにD番号が割当済み=元のM予約が塩漬け(解放候補)かを見積フォローで示す。
+const QUOTE_DNUM_RE = /D\d{3,}/g;
+function collectInventoryDAllocations() {
+  const byD = new Map();
+  for (const p of (INVENTORY || [])) {
+    const prod = displayName(p);
+    for (const l of (p.lots || [])) {
+      // 予約(customers)に加え、使用済スロットの顧客(used_customers)=消費したD番号も対象にする。
+      //   受注(D番号)が別ウエハで消費されていれば、元のM予約が塩漬け=解放候補と分かる。
+      const srcs = [].concat(l.customers || [], l.used_customers || []);
+      for (const c of srcs) {
+        const s = String(c || '');
+        const ds = s.match(QUOTE_DNUM_RE);
+        if (!ds) continue;
+        for (const d of new Set(ds)) { if (!byD.has(d)) byD.set(d, []); byD.get(d).push({ product: prod, cust: s }); }
+      }
+    }
+  }
+  return byD;
+}
+// v6.50(見積フォロー追補): 担当者名を姓(名字)だけにする。見積フォローの担当者列を短く表示するため。
+//   担当者データは「山田はなこ」のように姓名の区切りが無いことが多いので、既知の姓の最長前方一致で姓を取り出す。
+//   空白区切りがあればその前。どれにも一致しない場合は誤分割を避け全名のまま。
+//   ※社内担当者の姓リストは「公開ソースに社員名を載せない」ため、ここ(公開HTML)には置かず、
+//     SharePointの非公開JSON(担当者姓.json)からログイン後に読み込んで quoteState.surnames にマージする。
+//     下の QUOTE_SURNAMES_COMMON は全国的に一般的な姓のみ(社員ロスターではない)。
+const QUOTE_SURNAMES_COMMON = new Set([
+  '佐藤','鈴木','高橋','田中','伊藤','山本','中村','小林','加藤','吉田','山田','山口','松本','井上','木村',
+  '林','清水','山崎','森','池田','橋本','阿部','石川','前田','藤田','後藤','岡田','長谷川','石井','近藤',
+  '坂本','遠藤','青木','藤井','西村','福田','太田','三浦','岡本','松田','中川','中島','原田','小野','田村',
+  '竹内','金子','和田','中山','石田','上田','森田','原','柴田','酒井','工藤','横山','宮崎','宮本','内田',
+  '高木','安藤','島田','谷口','大野','高田','丸山','今井','河野','武田','村上','上野','杉山','増田','小山',
+  '大塚','平野','菅原','松井','千葉','岩崎','桜井','木下','野口','松尾','菊地','新井','渡部','小島','斎藤',
+  '齋藤','斉藤','山下','石橋','飯田','西田','松岡','水野','北村','服部','平田','永井','浅野','田口','武藤',
+  '渡辺','久保','大谷','中野','吉村','堀内','野村','長崎','渡邊','渡邉','山崎','岡',
+]);
+function quoteShortTanto(name) {
+  let s = String(name == null ? '' : name).trim();
+  if (!s || s === '-') return s;
+  const sp = s.split(/[\s　]+/);                    // 空白(半角/全角)区切りがあれば姓=先頭
+  if (sp.length >= 2 && sp[0]) return sp[0];
+  let best = '';                                     // 既知の姓の最長前方一致(一般姓＋SharePointの社内姓)
+  const staff = (quoteState && quoteState.surnames) || null;
+  if (staff) for (const sur of staff) { if (sur && s.startsWith(sur) && sur.length > best.length) best = sur; }
+  for (const sur of QUOTE_SURNAMES_COMMON) { if (s.startsWith(sur) && sur.length > best.length) best = sur; }
+  return best || s;                                  // 不明は全名のまま(誤分割を避ける)
+}
+// v6.50(見積フォロー追補): 期限日を YYYY-MM-DD で表示するための整形(見積フォローの期限表示統一に使用)
+function quoteFmtYmd(dt) {
+  if (!dt) return '';
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
 // 見積フォローの行データを計算して並べ替えて返す(表示・CSV出力の共通処理)
 function quoteComputeRows(validity) {
   const lookup = quoteState.lookup || new Map();
   const dmap = quoteState.dmap || new Map();
   const byM = collectInventoryQuoteMs();
+  const byD = collectInventoryDAllocations();   // 受注D番号→割当先ウエハ
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const rows = [];
   for (const [m, e] of byM) {
@@ -6105,6 +6181,16 @@ function quoteComputeRows(validity) {
     let kind;
     if (dArr.length) kind = 'won';
     else kind = db24kind;
+    // 受注(D番号)が別のウエハに割り当たっているか = 元のM予約が塩漬け(解放候補)かを判定。
+    //   dno内のD番号を在庫の予約/使用から探し、このMと同じ予約枠(併記=同一ウエハ)は除外して“他ウエハ”だけ拾う。
+    const dAllocProducts = [];
+    for (const d of new Set(dno.match(QUOTE_DNUM_RE) || [])) {
+      for (const ent of (byD.get(d) || [])) {
+        if (ent.cust.indexOf(m) >= 0) continue;
+        if (!dAllocProducts.includes(ent.product)) dAllocProducts.push(ent.product);
+      }
+    }
+    const dAllocated = dAllocProducts.length > 0;
     rows.push({
       m, products: [...e.products].sort().join(' / '),
       web_url: e.web_url || '', sheet: e.sheet || '', pieces: e.pieces || 0,
@@ -6114,12 +6200,16 @@ function quoteComputeRows(validity) {
       fileIssue: q ? (q.fileIssue || '') : '', dateBasis,
       dno, dnoSrc, kind, db24kind, daysLeft, expiry,
       validitySrc, validityNote, validShort,
+      quoteUrl: (q && q.view) || '',   // v6.50: 見積書(SharePoint)URL=見積データView列
+      dAllocated, dAllocProducts,      // 受注D番号の他ウエハ割当(塩漬け判定)
     });
   }
   // 並び: 在庫に効く順。①失注(予約解除すべき) ②オープン(期限切れ→期限近い順) ③不明 ④受注=D番号書換(在庫上は重要でないので最下段)
   const kindRank = { lost: 0, open: 1, unknown: 2, won: 3 };
+  // 受注済でも他ウエハに割当済み(塩漬け)の行は、失注と同じ「予約解放」優先で上位に出す。
+  const rankOf = (r) => (r.kind === 'won' && r.dno && r.dAllocated) ? 0 : kindRank[r.kind];
   rows.sort((a, b) => {
-    if (kindRank[a.kind] !== kindRank[b.kind]) return kindRank[a.kind] - kindRank[b.kind];
+    if (rankOf(a) !== rankOf(b)) return rankOf(a) - rankOf(b);
     if (a.kind === 'won') { const ad = a.dno ? 0 : 1, bd = b.dno ? 0 : 1; if (ad !== bd) return ad - bd; }
     if (a.kind === 'open') { const ad = a.daysLeft == null ? 1e9 : a.daysLeft, bd = b.daysLeft == null ? 1e9 : b.daysLeft; return ad - bd; }
     return a.m.localeCompare(b.m);
@@ -6128,16 +6218,23 @@ function quoteComputeRows(validity) {
 }
 // 状態(見積までの期限)のプレーンテキスト(CSV用)
 function quoteTermPlain(r) {
-  if (r.kind === 'won') return r.dno ? (r.db24kind === 'won' ? '受注済→D番号へ要書換' : '受注済(db30)→D番号へ要書換') : '受注済→D番号発行待ち';
+  if (r.kind === 'won') {
+    if (!r.dno) return '受注済→D番号発行待ち';
+    if (r.dAllocated) return '受注済・他ウエハ割当あり→このM予約を解放';
+    return r.db24kind === 'won' ? '受注済→D番号へ要書換' : '受注済(db30)→D番号へ要書換';
+  }
   if (r.kind === 'lost') return '失注→予約解放';
   if (r.kind === 'unknown') return '—';
   if (r.daysLeft == null) return '日付不明';
   if (r.daysLeft < 0) return `期限切れ ${-r.daysLeft}日`;
   return `あと ${r.daysLeft}日`;
 }
-// 予約解除すべき = 失注 または 期限切れ(オープンだが有効期限超過)。受注・有効オープンは「予約中」側。
+// 予約解除すべき = 失注 / 期限切れ(オープンだが有効期限超過) / 受注済だが別ウエハに割当済み(=元のM予約が塩漬け)。
+//   受注でも他ウエハ割当が無い(=このM予約をD番号へ書換えるだけ)ものは「予約中」側のまま。
 function quoteIsRelease(r) {
-  return r.kind === 'lost' || (r.kind === 'open' && r.daysLeft != null && r.daysLeft < 0);
+  return r.kind === 'lost'
+    || (r.kind === 'open' && r.daysLeft != null && r.daysLeft < 0)
+    || (r.kind === 'won' && r.dno && r.dAllocated);
 }
 // 製品ごとに予約枚数を「予約中 / 予約解除すべき」で集計
 function quoteAggregateByProduct(rows) {
@@ -6197,7 +6294,7 @@ function renderQuoteTable() {
       <tfoot><tr class="q-sumfoot"><td>合計 ${groups.length} 製品</td><td class="q-pieces">${totR}</td><td class="q-pieces q-release">${totX}</td><td class="q-pieces">${totR + totX}</td><td></td></tr></tfoot>
     </table>`;
     const noteS = document.getElementById('quote-note');
-    if (noteS) noteS.textContent = `${qq ? `絞り込み ${groups.length} 製品・` : ''}製品ごと集計（予約解除すべき=失注・期限切れ ／ 予約中=受注含む）・期限は見積書の有効期限が基準（記載なしは既定${validity}日で仮計算し⚠表示）`;
+    if (noteS) noteS.textContent = `${qq ? `絞り込み ${groups.length} 製品・` : ''}製品ごと集計（予約解除すべき=失注・期限切れ・受注済だが他ウエハ割当 ／ 予約中=それ以外の受注含む）・期限は見積書の有効期限が基準（記載なしは既定${validity}日で仮計算し⚠表示）`;
     const qcS = document.getElementById('quote-count');
     if (qcS) qcS.textContent = `${rows.length}件`;
     return;
@@ -6211,9 +6308,15 @@ function renderQuoteTable() {
     if (r.kind === 'won') {
       rowCls = 'q-won';
       if (r.dno) {
-        termCls = 'q-act-won';
-        // db24がまだ受注になっていない(失注/オープン等)のにdb30に注文がある=db24更新漏れを明示
-        term = (r.db24kind === 'won') ? '受注済 → D番号へ要書換' : '受注済(db30) → D番号へ要書換';
+        if (r.dAllocated) {
+          // 受注のD番号が別ウエハに割当済み=このM予約は塩漬け→解放候補(失注と同じ扱いで強調)
+          termCls = 'q-act-lost'; rowCls = 'q-lost';
+          term = '受注済・他ウエハ割当あり → このM予約を解放';
+        } else {
+          termCls = 'q-act-won';
+          // db24がまだ受注になっていない(失注/オープン等)のにdb30に注文がある=db24更新漏れを明示
+          term = (r.db24kind === 'won') ? '受注済 → D番号へ要書換' : '受注済(db30) → D番号へ要書換';
+        }
       } else {
         // 受注だがD番号未採番(db30未登録)。書換えるD番号がまだ無い
         termCls = 'q-act-wait'; rowCls = 'q-wait';
@@ -6228,10 +6331,18 @@ function renderQuoteTable() {
       else if (r.daysLeft <= 14) { term = `あと ${r.daysLeft}日`; termCls = 'q-soon'; }
       else { term = `あと ${r.daysLeft}日`; }
     }
-    // v6.42: 有効期限の根拠バッジ。見積書どおり=青/情報不足=⚠橙(既定日数で仮計算)。
+    // v6.42/v6.50: 有効期限の根拠バッジ。見積書どおり=青/情報不足=⚠橙(既定日数で仮計算)。
+    //   v6.50(追補): 見積書どおりの行は「1ヶ月/3ヶ月/日付」とバラバラだった表記を期限日(YYYY-MM-DD)に統一表示。
+    //          元の根拠(見積書:1ヶ月 等)はツールチップに残す。
     let vbadge = '';
     if (r.validShort) vbadge = ` <span class="q-vwarn" title="${escape(r.validityNote)}">⚠期限情報不足</span>`;
-    else if (r.validitySrc === 'quote') vbadge = ` <span class="q-vbasis" title="${escape(r.validityNote)}">${escape(r.validityNote.replace('見積書:', ''))}</span>`;
+    else if (r.validitySrc === 'quote') vbadge = ` <span class="q-vbasis" title="${escape(r.validityNote)}">期限 ${escape(quoteFmtYmd(r.expiry))}</span>`;
+    // 受注済(D番号あり)の行に、そのD番号が別ウエハに割り当たっているか(=このM予約が塩漬けか)を明示。
+    let dallocBadge = '';
+    if (r.kind === 'won' && r.dno) {
+      if (r.dAllocated) dallocBadge = ` <span class="q-dalloc" title="受注 ${escape(r.dno)} は別のウエハに割当済み: ${escape(r.dAllocProducts.join(' / '))}。このM予約は解放候補です">⚠他ウエハ割当: ${escape(r.dAllocProducts.join(' / '))}</span>`;
+      else dallocBadge = ` <span class="q-dnoalloc" title="受注 ${escape(r.dno)} に他ウエハの割当は見当たりません。このM予約をD番号へ書換えてください">他ウエハ割当なし</span>`;
+    }
     const statusBadge = `<span class="q-status q-${r.db24kind}">${escape(r.status)}</span>`;
     const prodCell = r.web_url
       ? `<a href="#" class="q-prodlink" onclick="openInExcelWeb(event, '${encodeURIComponent(r.web_url)}', '${encodeURIComponent(r.sheet || '')}')" title="このシートをExcelで開く${r.sheet ? '（' + escape(r.sheet) + '）' : ''}">${escape(r.products)}</a>`
@@ -6239,24 +6350,30 @@ function renderQuoteTable() {
     const dnoCell = r.dno
       ? `<span class="q-dno">${escape(r.dno)}</span>${r.dnoSrc === 'db24' ? '<span class="q-dsrc">db24</span>' : ''}`
       : '';
+    // v6.50(見積フォロー追補): M番号セルに見積書(SharePoint)へのジャンプリンクを明示追加。
+    //   リンク先は見積データのView列(=見積書のSharePoint URL)。製品名クリックの在庫Excelとは別。
+    const mCell = r.quoteUrl
+      ? `${escape(r.m)} <a href="${escape(r.quoteUrl)}" class="q-quotelink" target="_blank" rel="noopener" title="見積書(SharePoint)を新しいタブで開く">📄見積書</a>`
+      : escape(r.m);
     return `<tr class="${rowCls}">
       <td class="q-prod">${prodCell}</td>
-      <td class="q-m">${escape(r.m)}</td>
+      <td class="q-m">${mCell}</td>
       <td class="q-pieces">${r.pieces ? r.pieces + '<span class="q-unit">枚</span>' : ''}</td>
       <td class="q-d">${dnoCell}</td>
       <td class="q-cust">${escape(r.cust)}</td>
+      <td class="q-tanto" title="${escape(r.tanto || '')}">${escape(quoteShortTanto(r.tanto) || '—')}</td>
       <td class="q-issue">${escape(r.issue || '—')}</td>
       <td class="q-issue q-fissue${r.fileIssue && r.fileIssue !== r.issue ? ' q-datediff' : ''}"${r.fileIssue && r.fileIssue !== r.issue ? ' title="発行日と相違"' : ''}>${escape(r.fileIssue || '—')}</td>
-      <td class="q-term ${termCls}">${term}${(r.dateBasis === 'db24' && r.daysLeft != null) ? '<span class="q-basis-db24" title="ファイル名に日付が無いため発行日(db24)を基準にしています">※発行日</span>' : ''}${vbadge}</td>
+      <td class="q-term ${termCls}">${term}${(r.dateBasis === 'db24' && r.daysLeft != null) ? '<span class="q-basis-db24" title="ファイル名に日付が無いため発行日(db24)を基準にしています">※発行日</span>' : ''}${vbadge}${dallocBadge}</td>
       <td class="q-st">${statusBadge}</td>
     </tr>`;
   }).join('');
 
   wrap.innerHTML = `<table class="quote-table">
     <thead><tr>
-      <th>製品名</th><th>M番号</th><th>予約</th><th>D番号<span class="th-sub">(書換先)</span></th><th>顧客</th><th>発行日<span class="th-sub">(db24)</span></th><th>ファイル名<span class="th-sub">(日付=基準)</span></th><th>見積までの期限<span class="th-sub">(ファイル名日付基準)</span></th><th>見積状況</th>
+      <th>製品名</th><th>M番号</th><th>予約</th><th>D番号<span class="th-sub">(書換先)</span></th><th>顧客</th><th>担当者</th><th>発行日<span class="th-sub">(db24)</span></th><th>ファイル名<span class="th-sub">(日付=基準)</span></th><th>見積までの期限<span class="th-sub">(ファイル名日付基準)</span></th><th>見積状況</th>
     </tr></thead>
-    <tbody>${body || '<tr><td colspan="8" class="q-none">該当なし</td></tr>'}</tbody>
+    <tbody>${body || '<tr><td colspan="10" class="q-none">該当なし</td></tr>'}</tbody>
   </table>`;
 
   const note = document.getElementById('quote-note');
@@ -6282,6 +6399,8 @@ async function quoteAutoLoad(force) {
     catch (e2) { console.warn('[quote] db30(D番号)取得に失敗・D番号は空表示:', e2 && e2.message); quoteState.dmap = quoteState.dmap || new Map(); }
     try { await quoteFetchValidity(token, driveId); }               // v6.42: 見積書の有効期限。失敗時は既定日数で計算
     catch (e3) { console.warn('[quote] 見積有効期限.json取得に失敗・既定日数で計算:', e3 && e3.message); quoteState.vmap = quoteState.vmap || new Map(); }
+    try { await quoteFetchSurnames(token, driveId); }               // v6.50: 担当者の姓(社内姓リスト)。失敗時は一般姓辞書のみで姓抽出
+    catch (e4) { console.warn('[quote] 担当者姓.json取得に失敗・一般姓辞書のみで姓表示:', e4 && e4.message); }
     quoteState.loaded = true;
     if (empty) empty.hidden = true;
     if (main) main.hidden = false;
@@ -6307,13 +6426,15 @@ function quoteExportCsv() {
   } else {
     const rows = quoteComputeRows(validity).slice();
     rows.sort((a, b) => a.products.localeCompare(b.products, 'ja') || a.m.localeCompare(b.m));  // 製品ごとにまとめる
-    lines.push(['製品名', 'M番号', '予約枚数', 'D番号(書換先)', 'D番号出所', '顧客', '担当者', '発行日(db24)', 'ファイル名日付', '期限基準', '有効期限', '残日数', '期限根拠(見積書)', '状態', '見積状況(db24)', '品名(db24)', 'シート']);
+    lines.push(['製品名', 'M番号', '予約枚数', 'D番号(書換先)', 'D番号出所', '顧客', '担当者', '発行日(db24)', 'ファイル名日付', '期限基準', '有効期限', '残日数', '期限根拠(見積書)', '状態', '受注の他ウエハ割当', '見積状況(db24)', '品名(db24)', 'シート']);
     for (const r of rows) lines.push([
       r.products, r.m, r.pieces || 0, r.dno || '', r.dnoSrc || '',
       r.cust || '', r.tanto || '', r.issue || '', r.fileIssue || '',
       (r.dateBasis === 'file' ? 'ファイル名日付' : (r.dateBasis === 'db24' ? '発行日(db24)' : '')),
       fmtDate(r.expiry), (r.daysLeft == null ? '' : r.daysLeft),
       (r.validitySrc === 'quote' ? r.validityNote : (r.validShort ? r.validityNote : '')),
+      quoteTermPlain(r),
+      ((r.kind === 'won' && r.dno) ? (r.dAllocated ? ('他ウエハ割当あり:' + (r.dAllocProducts || []).join(' / ')) : '他ウエハ割当なし') : ''),
       r.status || '', r.hin || '', r.sheet || '',
     ]);
   }
@@ -8122,6 +8243,7 @@ async function analyzeWorkbook(arrayBuffer, filename, fileMeta, locationOrigin) 
       if (splitCfg) {
         const buckets = {};      // key = typeKey|(cur/inc) → {a:在庫/未予約, b:予約, c:使用済, custs}
         const variantLabel = {}; // typeKey → 表示ラベル (マスクは動的に決まる)
+        const splitUsedCusts = [];   // このロットの使用済スロット顧客(D番号等)。受注の他ウエハ割当判定用(集計には不使用)
         // v6.24: 工程分割は「同色セルで加工メモを引き継ぐ」ため、ロット内の 色→メモ 対応を先に作る
         const piColorMap = (splitKind === 'mask') ? null : buildProcessColorMap(ws, start, end, piCol);
         const ballColorMap = (splitKind === 'mask') ? null : buildProcessColorMap(ws, start, end, ballCol);
@@ -8177,7 +8299,9 @@ async function analyzeWorkbook(arrayBuffer, filename, fileMeta, locationOrigin) 
           else { if (status === '在庫') bk.a++; else if (status === '予約') bk.b++; else bk.c++; }
           const targetStatus = useReverseLogic ? '予約済' : '予約';
           if (status === targetStatus && cols['顧客']) { const cu = cleanText(ws.getCell(r, cols['顧客']).value); if (cu && cu !== '-' && cu !== '') bk.custs.push(cu); }
+          else if (!useReverseLogic && status === '使用済' && cols['顧客']) { const ucu = cleanText(ws.getCell(r, cols['顧客']).value); if (ucu && ucu !== '-' && ucu !== '') splitUsedCusts.push(ucu); }
         }
+        const splitUsedUniq = [...new Set(splitUsedCusts)].sort();
         for (const key in buckets) {
           const typeKey = key.split('|')[0], inc = key.endsWith('|inc');
           const bk = buckets[key];
@@ -8188,6 +8312,7 @@ async function analyzeWorkbook(arrayBuffer, filename, fileMeta, locationOrigin) 
             arrival_iso: arrivalDt ? arrivalDt.toISOString().substring(0,10) : null,
             arrival_wildcard: hasWildcard, arrival_empty: isEmpty, arrival_future: isFuture,
             customers: [...new Set(bk.custs)].sort(), locations: [...lotLocs].sort(),
+            used_customers: splitUsedUniq,   // 使用済スロットの顧客(D番号等)。ロット単位(全バリアント共通)
             is_dummy: isDummy, is_incoming: inc,
             // v6.25: 入荷予定扱いだが入荷日が未来でない=ベースウエハは入荷済で「追加工中」
             is_processing: inc && !isIncoming,
@@ -8214,6 +8339,7 @@ async function analyzeWorkbook(arrayBuffer, filename, fileMeta, locationOrigin) 
       const summary = baseSummary;
       let countA = 0, countB = 0, countC = 0;
       const customers = [];
+      const usedCustomers = [];   // 使用済スロットの顧客列(主にD番号)。受注の他ウエハ割当判定に使う(集計には不使用)
       const lotMaskStock = {};      // v5.70: このロットの在庫スロットをマスク別に集計
       const lotMaskReserved = {};   // v5.73: 予約スロットをマスク別に集計
       for (let r = start; r <= end; r++) {
@@ -8248,6 +8374,9 @@ async function analyzeWorkbook(arrayBuffer, filename, fileMeta, locationOrigin) 
         if (status === targetStatus && cols['顧客']) {
           const cust = cleanText(ws.getCell(r, cols['顧客']).value);
           if (cust && cust !== '-' && cust !== '') customers.push(cust);
+        } else if (!useReverseLogic && status === '使用済' && cols['顧客']) {
+          const ucu = cleanText(ws.getCell(r, cols['顧客']).value);
+          if (ucu && ucu !== '-' && ucu !== '') usedCustomers.push(ucu);
         }
       }
 
@@ -8264,6 +8393,7 @@ async function analyzeWorkbook(arrayBuffer, filename, fileMeta, locationOrigin) 
         arrival_iso: arrivalDt ? arrivalDt.toISOString().substring(0,10) : null,
         arrival_wildcard: hasWildcard, arrival_empty: isEmpty, arrival_future: isFuture,
         customers: uniqCustomers, m_counts: lotMCounts, locations: [...lotLocs].sort(),
+        used_customers: [...new Set(usedCustomers)].sort(),   // 使用済スロットの顧客(D番号等)
         is_dummy: isDummy, is_incoming: isIncoming,
       };
 
@@ -8774,7 +8904,7 @@ const CACHE_STORE = 'inventory_cache';
 const CACHE_VERSION = 1;
 // 集計ロジックを大きく変えたら CACHE_SCHEMA_VERSION を上げる
 // (キャッシュ全クリアになる)
-const CACHE_SCHEMA_VERSION = 'v6.50-fc-color-text-unordered-2026-12-24';
+const CACHE_SCHEMA_VERSION = 'v6.50-used-customers-dalloc-2026-12-24';
 
 
 
