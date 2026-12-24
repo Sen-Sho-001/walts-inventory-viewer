@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
 
-<title>WALTS 在庫管理ツール v6.47</title>
+<title>WALTS 在庫管理ツール v6.50</title>
 <style>
   :root {
     --bg: #eceef1;
@@ -3336,7 +3336,7 @@ table.history-table .h-stock { font-size: 16px; }
 <div class="app">
 
   <header class="top">
-    <h1>WALTS 在庫管理ツール <span class="sub" id="app-ver">v6.47</span></h1>
+    <h1>WALTS 在庫管理ツール <span class="sub" id="app-ver">v6.50</span></h1>
     <div class="index-info-wrap" id="changes-box">
       <div class="changes-box" id="changes-display">
         <div class="lbl">📂 SharePoint との同期</div>
@@ -3741,6 +3741,8 @@ function setOrder(key, data) {
 //    → 内部ビルドを刻むだけで公開版は自動で追従し、手動更新漏れによるズレが起きない。
 // ============================================================
 const CHANGELOG = [
+  { v: 'v6.50', date: '2026-12-24', text: 'FC系の工程分割のPI/ボール判定を<b>「色＋文字/日付の有無」で発注状態まで見るよう整備</b>。(1)塗り色があっても<b>文字・日付が無い空セルは「未発注」とみなし工程にカウントしない</b>(ベース=SiNベース扱い)。発注すると業者名・C番号・@単価・日付等が入り、その時点で工程(PI/ボール)に計上。注記キーワード(加工/完了/予定)は必須にしない。(2)年なし日付の解釈を looksLikeProcessDate に揃え<b>スラッシュ区切り限定</b>にし、「最短納期希望（<b>3.5</b>～4か月）」の"3.5"を3月5日と誤読して入荷予定へ化けていた不具合を修正。日付があれば「予定」と書かれていても<b>その日付×現在日で入荷済み(過去)/加工中=入荷予定(未来)を判定</b>。例: FC200JY(SID09-0016)のボール付きが<b>在庫0→フリー在庫4枚＋予約1枚</b>に(緑のPI空セルは未発注のためSiNベースのまま)。全5製品で総数保存を確認し、<b>FC150JY・FC150SC・FC120は数値不変(回帰なし)</b>。数え方が変わるためキャッシュ版数も更新＋core.js再生成' },
+  { v: 'v6.48', date: '2026-12-24', text: 'FC150JYと同じ<b>工程分割(SiNベース/PI塗布済/PI+ボール)を FC150SC・FC120・FC200・FC200SC の4製品にも適用</b>。PI列・ボール列の注記でウエハ毎に工程を判定し、加工日が過ぎていれば完了(手元在庫)・未来なら加工中(入荷予定)。表示名は対応表の各JY名＋工程ラベル(例 FC200JY PI+ボール)。<b>FC120 は台帳に「ボール」列が無いため SiNベース/PI塗布済 の2分割</b>(PI+ボール工程なし)。数え方が変わるためキャッシュ版数も更新(次回取得で全件再解析)＋core.js再生成' },
   { v: 'v6.47', date: '2026-12-22', text: '基板詳細の<b>取引履歴の表示を整理</b>。(1)在庫欄は<b>元の在庫数量セルに実値がある行だけ数字を表示</b>し、空欄セル(入荷予定の未着ロット行など)は在庫欄を<b>空</b>にした(従来は空セルを0と表示していた)。(2)取引量も在庫数量欄の値も無い<b>純粋なメモ/予定文だけの行</b>(例「sample 1個出庫処理未入力」)は履歴に表示しない。入荷予定行自体(入庫数量あり)は従来どおり表示し、在庫欄のみ空にする。表示のみ(在庫の数え方・キャッシュへの影響なし)' },
   { v: 'v6.46', date: '2026-12-22', text: '基板(KIT)の<b>現有在庫が0に化ける不具合を修正</b>。台帳末尾に日付空欄のメモ行(例「sample 1個出庫処理未入力」)があると、その行が直前の「入荷予定」行の未来日付を引き継ぎ、在庫数量欄も空(=0)のため、スキャナがこれを最終確定残と誤認して現有在庫を0に潰していた(例: FC150(S)-0106JY 2x2(SAC) は現物100ケあるのに実在庫0・入荷予定1000だけ表示)。修正後は<b>現有在庫のアンカーを「在庫数量欄に実値がある最後の確定行」に限定</b>(空欄のメモ行は基準にしない／明示的な「0」は従来どおり有効)。全21基板で回帰確認し、影響はFC150(S)-0106JY(0→100)とFC120(S)-0101JY(0→95)の2件のみ(他は不変)。数え方が変わるためキャッシュ版数も更新(次回取得で全件再解析)＋基板スキャナ(WALTS_substrate_scanner.js)も再生成' },
   { v: 'v6.45', date: '2026-12-21', text: 'ログインが必要なときの「🔑ログインして取得」ボタンを<b>見逃さないよう大きく目立つデザイン</b>に変更。従来はステータス行に埋め込まれた小さなボタン(padding:4px)だったが、<b>WALTS青の大ボタン＋「👉 ここをクリックしてログイン」の明確な文言＋点滅＋グロー(光る枠)</b>で、どこを押せばよいか一目で分かるようにした。押し忘れ防止が目的で、挙動は従来と同じ(クリックで対話ログイン→データ取得)。表示のみ(在庫の数え方・キャッシュへの影響なし)' },
@@ -7473,6 +7475,18 @@ const PROCESS_SPLIT_CONFIGS = [
   { test: /^FC150LC/i, kind: 'bump', cuHeaders: ['Cu'], snagHeaders: ['SnAg'], baseLabel: 'ベースウエハ' },
   { test: /^FC150(?![0-9A-Za-z])/i, kind: 'process', piHeaders: ['PI'], ballHeaders: ['ボール'],
     labels: { base: 'SiNベース', pi: 'PI塗布済', ball: 'PI+ボール' } },
+  // v6.48: FC150JY と同じ工程分割(SiNベース/PI塗布済/PI+ボール)を他のFC系4製品にも適用。
+  //   PI列・ボール列の注記で判定。FC150SC/FC200/FC200SC は PI列+ボール列あり=3分割。
+  //   FC120 は台帳に「ボール」列が無いため、構造上 SiNベース/PI塗布済 の2分割になる(PI+ボールは出ない)。
+  //   SC付き(FC150SC/FC200SC)は FC200(無印) より前に置く(負の先読みで無印はSC品に当たらないが明示)。
+  { test: /^FC150SC(?![0-9A-Za-z])/i, kind: 'process', piHeaders: ['PI'], ballHeaders: ['ボール'],
+    labels: { base: 'SiNベース', pi: 'PI塗布済', ball: 'PI+ボール' } },
+  { test: /^FC120(?![0-9A-Za-z])/i, kind: 'process', piHeaders: ['PI'], ballHeaders: ['ボール'],
+    labels: { base: 'SiNベース', pi: 'PI塗布済', ball: 'PI+ボール' } },
+  { test: /^FC200SC(?![0-9A-Za-z])/i, kind: 'process', piHeaders: ['PI'], ballHeaders: ['ボール'],
+    labels: { base: 'SiNベース', pi: 'PI塗布済', ball: 'PI+ボール' } },
+  { test: /^FC200(?![0-9A-Za-z])/i, kind: 'process', piHeaders: ['PI'], ballHeaders: ['ボール'],
+    labels: { base: 'SiNベース', pi: 'PI塗布済', ball: 'PI+ボール' } },
   // v5.56: ITO は「マスク」列の値でウエハ単位に分割 (1101 / 1102 / 空欄=未確定)。
   //   マスク列は縦セル結合されるが、ExcelJSは結合スレーブでもマスター値を返すので getCell で読める。
   //   ラベルは動的: マスク値ありは「(値)」、空欄は undecidedLabel。
@@ -7534,8 +7548,12 @@ function hasProcessNote(txt) {
 function extractProcessDate(txt) {
   let m = txt.match(/(20\d{2})[\/\.年](\d{1,2})[\/\.月](\d{1,2})/);
   if (m) return { year: +m[1], month: +m[2], day: +m[3] };
-  m = txt.match(/(?:^|[^\d])(\d{1,2})[\/\.](\d{1,2})(?![\d\/])/);
-  if (m) return { year: null, month: +m[1], day: +m[2] };
+  // v6.49: 年なし日付は looksLikeProcessDate と同じく「スラッシュ区切り＋月1-12・日1-31」限定にする。
+  //   従来はドット区切りも許していたため、「最短納期希望（3.5～4か月）」の "3.5" を 3月5日と誤読し、
+  //   未来日付→加工中(入荷予定)に化けていた(FC200 SID09-0016のボール付きが在庫でなく入荷予定になる原因)。
+  //   小数(3.0um 等)の誤検出も同時に防ぐ。完全な日付(年つき)は従来どおりドットも許容。
+  m = txt.match(/(?:^|[^\d.])([01]?\d)\/([0-3]?\d)(?![\d\/])/);
+  if (m) { const mo = +m[1], d = +m[2]; if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return { year: null, month: mo, day: d }; }
   return null;
 }
 // ウエハ1枚の型を、そのウエハ行のPI/ボール欄から判定 (ボール有→ball, PI有→pi, 無→base)
@@ -7556,11 +7574,21 @@ function processCellColorKey(ws, r, col) {
 function buildProcessColorMap(ws, start, end, col) {
   const map = new Map();
   if (!col) return map;
+  // v6.50: 塗り色のあるPI/ボールセルは「文字列・日付が入っていれば発注済み(その工程実施)」の印とみなす。
+  //   ・色だけで空欄のセル = 未発注 → 工程にカウントしない(ベース扱い)。発注すると文字列/日付が入る運用。
+  //   ・ある色に1つでも非空テキストがあれば、その色のバッチは発注済みとみなし、同色の空セル(連続バッチ分)も
+  //     同じ工程として引き継ぐ。全セルが空の色は登録しない(例 FC200 SID09-0016 のPI緑の空セル=未発注)。
+  //   ・注記のキーワード(加工/完了/予定/中/済)は必須にしない(業者名・C番号・@単価・Φのみでも発注済み)。
+  //   代表メモは「キーワード/日付つき > 任意の非空」の優先で保持し、加工日判定(noteStagePending)に使う。
+  //   日付があれば「予定」と書かれていても その日付×現在日 で入荷済み(過去)/加工中=入荷予定(未来)を判定する。
   for (let r = start; r <= end; r++) {
-    const txt = cleanText(ws.getCell(r, col).value);
-    if (!hasProcessNote(txt)) continue;
     const key = processCellColorKey(ws, r, col);
-    if (key && !map.has(key)) map.set(key, txt);
+    if (!key) continue;                      // 非白の塗り色のみ(純白/無色は processCellColorKey が null)
+    const txt = cleanText(ws.getCell(r, col).value);
+    if (!txt) continue;                      // 色だけ・空欄=未発注。登録の種にしない
+    const prev = map.get(key);
+    if (prev === undefined) { map.set(key, txt); continue; }
+    if (hasProcessNote(txt) && !hasProcessNote(prev)) map.set(key, txt);   // キーワード/日付つき注記を優先
   }
   return map;
 }
@@ -7723,6 +7751,10 @@ function applyDisplayRename(p) {
   if (DISPLAY_RENAME_NORM[key] != null) return DISPLAY_RENAME_NORM[key];
   let m = key.match(/^FC150 (SiNベース|PI塗布済|PI\+ボール)$/);
   if (m) return `FC150JY ${m[1]}`;
+  // v6.48: FC150SC/FC120/FC200/FC200SC の工程分割バリアントも対応表のJY名＋工程ラベルで表示
+  //   (FC200SC は FC200 より前に並べ、無印がSC品を飲まないようにする)
+  m = key.match(/^(FC150SC|FC200SC|FC120|FC200) (SiNベース|PI塗布済|PI\+ボール)$/);
+  if (m) { const disp = DISPLAY_RENAME_NORM[m[1]] || m[1]; return `${disp} ${m[2]}`; }
   m = key.match(/^MB130A (PI|SiN) ([0-9]+(?:\.[0-9]+)?um)$/i);
   if (m) return `MB130A-STG0101JY ${m[1]}/${m[2]}`;
   // NXTEC向け 熱酸化+P-CVD SiN: 生品名のチルダ(~/〜/～)・Ω(Ω/Ω)の文字種ゆらぎに依存しない正規表現で照合
@@ -8742,7 +8774,7 @@ const CACHE_STORE = 'inventory_cache';
 const CACHE_VERSION = 1;
 // 集計ロジックを大きく変えたら CACHE_SCHEMA_VERSION を上げる
 // (キャッシュ全クリアになる)
-const CACHE_SCHEMA_VERSION = 'v6.46-substrate-balance-anchor-2026-12-22';
+const CACHE_SCHEMA_VERSION = 'v6.50-fc-color-text-unordered-2026-12-24';
 
 
 
