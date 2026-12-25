@@ -8542,6 +8542,7 @@ async function analyzeGlassWorkbook(arrayBuffer, filename, fileMeta, locationOri
     const classifier = useReverseLogic ? classifyPending : classifyNormal;
     let stock = 0, reserved = 0, used = 0;  // 在庫(or未予約) / 予約(or予約済) / 使用済
     const custList = [];
+    const usedCustList = [];   // v6.50: 使用済スロットの顧客(D番号等)。受注の他ウエハ割当判定用(集計には不使用)
     const locSet = new Set();
     for (let r = 4; r <= ws.rowCount; r++) {
       if (ws.getRow(r).hidden) continue;
@@ -8563,6 +8564,10 @@ async function analyzeGlassWorkbook(arrayBuffer, filename, fileMeta, locationOri
         const custRaw = ws.getCell(r, C.cust).value;
         const cust = custRaw ? cleanText(custRaw) : '';
         if (cust && cust !== '-') custList.push(cust);
+      } else if (!useReverseLogic && status === '使用済') {
+        const ucuRaw = ws.getCell(r, C.cust).value;   // v6.50: 使用済スロットの顧客(D番号)=他ウエハ割当判定用
+        const ucu = ucuRaw ? cleanText(ucuRaw) : '';
+        if (ucu && ucu !== '-') usedCustList.push(ucu);
       }
       const locRaw = ws.getCell(r, C.loc).value;
       const loc = locRaw ? cleanText(locRaw) : '';
@@ -8578,6 +8583,7 @@ async function analyzeGlassWorkbook(arrayBuffer, filename, fileMeta, locationOri
       arrival_iso: arrivalDt ? arrivalDt.toISOString().substring(0,10) : null,
       arrival_wildcard: false, arrival_empty: !arrivalDt, arrival_future: false,
       customers: uniqCust, locations: [...locSet].sort(),
+      used_customers: [...new Set(usedCustList)].sort(),   // v6.50: 使用済スロットの顧客(D番号等)
       is_dummy: false, is_incoming: sheetIsPending,
       stock, reserved, used,
     };
@@ -8698,7 +8704,7 @@ async function analyzeWlpWorkbook(arrayBuffer, filename, fileMeta, locationOrigi
     const pitchAgg = {};
     let curPitch = null;
     function bucket(pitch) {
-      if (!pitchAgg[pitch]) pitchAgg[pitch] = { stock: 0, reserved: 0, used: 0, custList: [], locSet: new Set() };
+      if (!pitchAgg[pitch]) pitchAgg[pitch] = { stock: 0, reserved: 0, used: 0, custList: [], usedCustList: [], locSet: new Set() };
       return pitchAgg[pitch];
     }
     for (let r = 5; r <= ws.rowCount; r++) {
@@ -8735,6 +8741,10 @@ async function analyzeWlpWorkbook(arrayBuffer, filename, fileMeta, locationOrigi
         const custRaw = ws.getCell(r, C.cust).value;
         const cust = custRaw ? cleanText(custRaw) : '';
         if (cust && cust !== '-') agg.custList.push(cust);
+      } else if (!useReverseLogic && status === '使用済') {
+        const ucuRaw = ws.getCell(r, C.cust).value;   // v6.50: 使用済スロットの顧客(D番号)=他ウエハ割当判定用
+        const ucu = ucuRaw ? cleanText(ucuRaw) : '';
+        if (ucu && ucu !== '-') agg.usedCustList.push(ucu);
       }
       const locRaw = ws.getCell(r, C.loc).value;
       const loc = locRaw ? cleanText(locRaw) : '';
@@ -8754,6 +8764,7 @@ async function analyzeWlpWorkbook(arrayBuffer, filename, fileMeta, locationOrigi
         arrival_iso: arrivalDt ? arrivalDt.toISOString().substring(0,10) : null,
         arrival_wildcard: false, arrival_empty: !arrivalDt, arrival_future: false,
         customers: uniqCust, locations: [...agg.locSet].sort(),
+        used_customers: [...new Set(agg.usedCustList)].sort(),   // v6.50: 使用済スロットの顧客(D番号等)
         is_dummy: false, is_incoming: sheetIsPending,
         stock: agg.stock, reserved: agg.reserved, used: agg.used,
       };
@@ -8904,7 +8915,7 @@ const CACHE_STORE = 'inventory_cache';
 const CACHE_VERSION = 1;
 // 集計ロジックを大きく変えたら CACHE_SCHEMA_VERSION を上げる
 // (キャッシュ全クリアになる)
-const CACHE_SCHEMA_VERSION = 'v6.50-used-customers-dalloc-2026-12-24';
+const CACHE_SCHEMA_VERSION = 'v6.50-used-customers-glass-wlp-2026-12-24';
 
 
 
